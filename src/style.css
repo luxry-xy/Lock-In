@@ -225,3 +225,17 @@ main>.card{position:relative;transform-origin:50% 0;will-change:transform;
 /* Background: Art / Blank */
 body.no-art .art{display:none}
 .seg button.on{background:var(--acc-soft);border-color:var(--acc-line);color:var(--accent)}
+
+/* ===== Search history dropdown ===== */
+.search{position:relative}
+.hist{position:absolute;left:0;right:0;top:calc(100% + 8px);z-index:6;list-style:none;margin:0;padding:6px;
+  background:rgba(23,26,33,.94);border:1px solid rgba(255,255,255,.12);border-radius:16px;
+  backdrop-filter:blur(14px);box-shadow:0 18px 50px rgba(0,0,0,.5);text-align:left}
+.hist li{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;cursor:pointer;font-size:14.5px;color:var(--text)}
+.hist li .ic{color:var(--muted);font-size:13px;width:14px;text-align:center;flex:none}
+.hist li .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hist li .t b{font-weight:600;color:#fff}
+.hist li .x{border:none;background:none;color:var(--muted);padding:0 4px;font-size:12px;opacity:0;cursor:pointer}
+.hist li:hover .x,.hist li.sel .x{opacity:1}
+.hist li:hover,.hist li.sel{background:rgba(255,255,255,.07)}
+.hist li.sel{box-shadow:inset 2px 0 0 var(--accent)}

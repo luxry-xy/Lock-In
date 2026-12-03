@@ -17,6 +17,7 @@ Builds are ready for **Chrome, Brave, Edge, Opera / Opera GX and Firefox**. Arc,
 ## Features
 
 - **Clock and search first.** New tabs open to just a big thin-line clock and a search bar with the cursor already in it. Start typing or paste right away.
+- **Search history.** As you type, up to 5 of your past searches that match show up. Use ↑/↓ and Enter to pick one, ✕ to remove one, or clear them all in Settings. History stays in your browser.
 - **Scroll to reveal.** The rest of the page fades in as you scroll down, and stays once it's fully shown.
 - **Right now card.** Shows the current block of your day, a countdown, and a study tip for that subject.
 - **Today's tasks.** Type a task with an optional time, like `math hw 5-6`, and it goes onto your schedule at 5–6 PM.

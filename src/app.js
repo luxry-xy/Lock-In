@@ -32,7 +32,7 @@ const HOME_DEFAULT = 960;   // 4:00 pm
 })();
 
 let state = { tasks:[], calDone:{}, arrival:{}, templates:{}, dayPlans:{}, sleepLog:[], accent:"#7c9cff", dim:45,
-              bg:"art", classes:null, skills:[], tasksUrl:"", gtasks:null, gtasksAt:0, gtasksError:"",
+              bg:"art", searchHist:[], classes:null, skills:[], tasksUrl:"", gtasks:null, gtasksAt:0, gtasksError:"",
               todoUrl:"", todoCache:null, todoAt:0, todoError:"", todoDone:{},
               icalUrls:[], calCache:null, calFetchedAt:0, calError:"", recoHidden:{} };
 async function load(){ for(const k of Object.keys(state)){ const v = await store.get(k); if(v!=null) state[k]=v; } }
@@ -692,9 +692,40 @@ $("customColor").addEventListener("input", e=>setAccent(e.target.value));
 if(hasChrome && chrome.storage.onChanged) chrome.storage.onChanged.addListener(async ()=>{ await load(); applyClasses(); applyAccent(); applyBg(); renderAll(); });
 
 // ===== Search bar (cursor is put here on every new tab) =====
-$("searchForm").addEventListener("submit", e=>{
-  e.preventDefault();
-  const q = $("search").value.trim(); if(!q) return;
+// Search history: what you've searched from this bar (kept only in this browser). Up to 5 matches show as you type.
+const HIST_MAX = 50, HIST_SHOW = 5;
+let histItems = [], histSel = -1;
+function rememberSearch(q){
+  const k = q.toLowerCase();
+  state.searchHist = [q, ...(state.searchHist||[]).filter(h=>h.toLowerCase()!==k)].slice(0, HIST_MAX);
+  return save("searchHist");
+}
+function histMatches(q){
+  const all = state.searchHist || [], t = q.trim().toLowerCase();
+  if(!t) return all.slice(0, HIST_SHOW);
+  const hits = all.filter(h=>{ const l = h.toLowerCase(); return l.includes(t) && l!==t; });
+  return [...hits.filter(h=>h.toLowerCase().startsWith(t)), ...hits.filter(h=>!h.toLowerCase().startsWith(t))].slice(0, HIST_SHOW);
+}
+function renderHist(list){
+  histItems = list; histSel = -1;
+  const box = $("searchHist"), q = $("search").value.trim();
+  if(!list.length){ closeHist(); return; }
+  const mark = (h)=>{ if(!q) return esc(h); const i = h.toLowerCase().indexOf(q.toLowerCase());
+    return i<0 ? esc(h) : esc(h.slice(0,i)) + "<b>"+esc(h.slice(i,i+q.length))+"</b>" + esc(h.slice(i+q.length)); };
+  box.innerHTML = list.map((h,i)=>`<li role="option" data-i="${i}"><span class="ic">↺</span><span class="t">${mark(h)}</span><button class="x" tabindex="-1" title="Remove from history">✕</button></li>`).join("");
+  box.classList.remove("hidden"); $("search").setAttribute("aria-expanded","true");
+}
+function closeHist(){ $("searchHist").classList.add("hidden"); $("search").setAttribute("aria-expanded","false"); histSel = -1; }
+function moveHist(d){
+  if(!histItems.length) return;
+  const n = histItems.length + 1;                                          // slots: each item + "what you typed"
+  histSel = ((histSel + 1 + d) % n + n) % n - 1;                           // -1 = back to what you typed
+  [...$("searchHist").children].forEach((li,i)=>li.classList.toggle("sel", i===histSel));
+}
+async function runSearch(q){
+  q = q.trim(); if(!q) return;
+  closeHist();
+  await rememberSearch(q);
   const looksUrl = /^https?:\/\//i.test(q) || /^[^\s]+\.[a-z]{2,}(\/\S*)?$/i.test(q) || /^localhost(:\d+)?/.test(q);
   if(looksUrl){ location.href = /^https?:\/\//i.test(q) ? q : "https://"+q; return; }
   try{
@@ -702,7 +733,30 @@ $("searchForm").addEventListener("submit", e=>{
     if(typeof browser!=="undefined" && browser.search && browser.search.search){ browser.search.search({query:q}); return; }
   }catch(e){}
   location.href = "https://www.google.com/search?q="+encodeURIComponent(q);
+}
+$("searchForm").addEventListener("submit", e=>{
+  e.preventDefault();
+  runSearch(histSel >= 0 ? histItems[histSel] : $("search").value);
 });
+$("search").addEventListener("input", ()=>{ const q = $("search").value; q.trim() ? renderHist(histMatches(q)) : closeHist(); });
+$("search").addEventListener("keydown", e=>{
+  const open = !$("searchHist").classList.contains("hidden");
+  if(e.key==="ArrowDown"){ e.preventDefault(); if(!open) renderHist(histMatches($("search").value)); else moveHist(1); }
+  else if(e.key==="ArrowUp" && open){ e.preventDefault(); moveHist(-1); }
+  else if(e.key==="Escape" && open){ e.preventDefault(); e.stopPropagation(); closeHist(); }
+  else if((e.key==="Tab" || e.key==="ArrowRight") && open && histSel >= 0){ e.preventDefault(); $("search").value = histItems[histSel]; renderHist(histMatches(histItems[histSel])); }
+});
+$("searchHist").addEventListener("mousedown", async e=>{
+  e.preventDefault();                                     // keep the cursor in the search bar
+  const li = e.target.closest("li[data-i]"); if(!li) return;
+  const h = histItems[+li.dataset.i];
+  if(e.target.closest(".x")){
+    state.searchHist = state.searchHist.filter(x=>x!==h); await save("searchHist");
+    renderHist(histMatches($("search").value)); return;
+  }
+  runSearch(h);
+});
+$("search").addEventListener("blur", ()=> setTimeout(closeHist, 120));
 function focusSearch(){ if(!document.querySelector(".overlay:not(.hidden)")){ window.focus(); $("search").focus({preventScroll:true}); } }
 // start typing anywhere → goes into the search bar
 document.addEventListener("keydown", e=>{
@@ -797,7 +851,9 @@ $("classRows").addEventListener("change", saveClasses);
 $("addClass").onclick = ()=>{ const r = classRow({name:"", level:"minor", keys:""}); $("classRows").appendChild(r); r.querySelector(".cn").focus(); };
 $("resetClasses").onclick = async ()=>{ state.classes = null; await save("classes"); applyClasses(); renderClassRows(); renderAll(); };
 
-function openSettings(){ applyBg(); renderClassRows(); $("todoUrl").value = state.todoUrl; $("tasksUrl").value = state.tasksUrl; $("icalUrls").value = state.icalUrls.join("\n"); $("settingsMsg").textContent=""; $("settings").classList.remove("hidden"); }
+function updateHistCount(){ const n = (state.searchHist||[]).length; $("histCount").textContent = n ? `${n} saved` : "Empty"; }
+$("clearHist").onclick = async ()=>{ state.searchHist = []; await save("searchHist"); updateHistCount(); closeHist(); };
+function openSettings(){ updateHistCount(); applyBg(); renderClassRows(); $("todoUrl").value = state.todoUrl; $("tasksUrl").value = state.tasksUrl; $("icalUrls").value = state.icalUrls.join("\n"); $("settingsMsg").textContent=""; $("settings").classList.remove("hidden"); }
 $("settingsBtn").onclick = openSettings;
 $("closeSettings").onclick = $("closeSettingsX").onclick = ()=>$("settings").classList.add("hidden");
 $("copyScript").onclick = async ()=>{

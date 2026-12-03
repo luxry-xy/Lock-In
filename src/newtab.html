@@ -18,7 +18,9 @@
   </div>
   <div id="clock" class="clock" role="timer"></div>
   <form id="searchForm" class="search">
-    <input id="search" placeholder="Search or type a URL" autocomplete="off" spellcheck="false" autofocus>
+    <input id="search" placeholder="Search or type a URL" autocomplete="off" spellcheck="false" autofocus
+           role="combobox" aria-autocomplete="list" aria-controls="searchHist" aria-expanded="false">
+    <ul id="searchHist" class="hist hidden" role="listbox"></ul>
   </form>
   <div class="scroll-hint" aria-hidden="true">⌄</div>
 </header>
@@ -159,6 +161,9 @@
       <button class="ghost mini" data-bg="blank">Blank</button>
       <span class="small muted" id="bgNote"></span>
     </div>
+
+    <h3>Search history</h3>
+    <div class="row-c"><button id="clearHist" class="ghost mini">Clear search history</button><span class="small muted" id="histCount"></span></div>
 
     <h3>Classes</h3>
     <div class="small muted">Big classes get the deep blocks. Keywords are words in task names that mean that class (used for suggestions). Changes save automatically.</div>
