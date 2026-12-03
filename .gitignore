@@ -1,0 +1,9 @@
+.DS_Store
+*.zip
+# keep personal artwork out of the repo (see art/README.md)
+src/art/*.png
+src/art/*.jpg
+src/art/*.webp
+
+# build output
+dist/

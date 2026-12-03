@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New Tab</title>
+<link rel="icon" type="image/svg+xml" href="star.svg">
+<style>html,body{background:#0f1115}</style>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="idle boot">
+<header class="hero">
+  <div class="art" aria-hidden="true">
+    <img class="mums"   src="art/mums.png"   alt="">
+    <img class="orchid" src="art/orchid.png" alt="">
+    <img class="lily"   src="art/lily.png"   alt="">
+    <img class="koi koi-a" src="art/koi0.png" alt="">
+    <img class="koi koi-b" src="art/koi1.png" alt="">
+  </div>
+  <div id="clock" class="clock" role="timer"></div>
+  <form id="searchForm" class="search">
+    <input id="search" placeholder="Search or type a URL" autocomplete="off" spellcheck="false" autofocus>
+  </form>
+  <div class="scroll-hint" aria-hidden="true">⌄</div>
+</header>
+
+<div id="content">
+<div class="toolbar">
+  <div id="date" class="muted"></div>
+  <div class="head-actions">
+    <div id="homeWrap" class="home" title="Scroll or drag to set when you got home">
+      <span>Home at <b id="homeLabel">4:00</b></span>
+      <input type="range" id="homeSlider" min="960" max="1110" step="5" value="960">
+    </div>
+    <button id="lockBtn" class="primary">Lock in</button>
+    <button id="settingsBtn" class="ghost" title="Settings">⚙︎</button>
+  </div>
+</div>
+
+<section id="nowCard" class="card now">
+  <div class="now-label">RIGHT NOW</div>
+  <div id="nowTitle" class="now-title">—</div>
+  <div id="nowMeta" class="muted"></div>
+  <div class="bar"><div id="nowBar"></div></div>
+  <div id="nowTip" class="tip"></div>
+  <div id="nextUp" class="muted small"></div>
+</section>
+
+<main>
+  <section class="card">
+    <h2>Today's tasks <span id="taskCount" class="pill"></span></h2>
+    <form id="taskForm" class="taskform">
+      <div class="row-c">
+        <input id="taskInput" placeholder='e.g. "math hw 5-6"' title="Type a task. Add a time like 5-6 to put it on your schedule; without a time it goes in your next free block." autocomplete="off">
+        <select id="taskSubject" title="Class (Auto figures it out from what you type)"></select>
+        <button class="primary">Add</button>
+      </div>
+      <div id="taskHint" class="small muted"></div>
+    </form>
+    <div id="recos"></div>
+    <ul id="taskList" class="tasks"></ul>
+    <div id="calToday"></div>
+
+    <div class="skills">
+      <h2>Skills to work on <span id="skillCount" class="pill"></span></h2>
+      <form id="skillForm">
+        <input id="skillInput" placeholder="e.g. essay intros, mental math, public speaking" autocomplete="off">
+        <button class="ghost">Add</button>
+      </form>
+      <ul id="skillList" class="tasks"></ul>
+    </div>
+  </section>
+
+  <section class="card sched-card">
+    <h2>Schedule <span id="dayName" class="pill"></span>
+      <button id="editBtn" class="ghost mini">✎ Edit</button></h2>
+    <ul id="schedule" class="schedule"></ul>
+    <div id="editor" class="hidden">
+      <div class="small muted" id="editNote"></div>
+      <div id="editRows"></div>
+      <button id="addRow" class="ghost mini">+ Add block</button>
+      <div class="row-c wrap" style="margin-top:12px">
+        <button id="saveToday" class="primary mini">Save for today</button>
+        <button id="saveWeekly" class="ghost mini">Save for every …</button>
+        <button id="saveAll" class="ghost mini">Save for all days</button>
+        <button id="resetDay" class="ghost mini">Reset to default</button>
+        <button id="cancelEdit" class="ghost mini">Cancel</button>
+      </div>
+    </div>
+    <button id="sleepBtn" class="sleep-btn">🌙 Sleeping now</button>
+  </section>
+
+  <section class="card">
+    <h2>Coming up <span class="pill">To-do</span></h2>
+    <div class="cal">
+      <div class="cal-head">
+        <div class="cal-title"><span id="calMonth"></span><span id="calYear"></span></div>
+        <div class="cal-nav">
+          <button id="calPrev" class="ghost mini" title="Previous month">‹</button>
+          <button id="calTodayBtn" class="ghost mini">Today</button>
+          <button id="calNext" class="ghost mini" title="Next month">›</button>
+        </div>
+      </div>
+      <div id="calGrid" class="cal-grid" title="Scroll here to change months"></div>
+      <div id="calDay" class="cal-day"></div>
+    </div>
+    <div id="calStatus" class="muted small"></div>
+    <h3>Add to your To-do calendar</h3>
+    <form id="gcalForm">
+      <input id="gcalText" placeholder="e.g. History essay due" autocomplete="off">
+      <input id="gcalDate" type="date" title="Due date (optional)">
+      <button class="ghost">Add</button>
+    </form>
+    <div id="gtAddMsg" class="muted small">Opens Google Calendar with it filled in — hit Save there. ✓ hides an item here once it's done.</div>
+  </section>
+</main>
+</div>
+
+<div id="lockOverlay" class="overlay lock hidden">
+  <div id="lockInner" class="lock-inner">
+    <div class="now-label">LOCKED IN</div>
+    <div id="lockTitle" class="lock-title"></div>
+    <div id="lockTask" class="lock-task"></div>
+    <div id="lockTimer" class="lock-timer">25:00</div>
+    <div class="lock-buttons">
+      <button data-min="25" class="ghost">25 min</button>
+      <button data-min="50" class="ghost">50 min</button>
+      <button id="lockPause" class="ghost">Pause</button>
+      <button id="lockDone" class="primary">✓ Task done</button>
+      <button id="lockExit" class="ghost">Exit</button>
+    </div>
+    <div id="lockTip" class="tip"></div>
+    <label class="small muted dim-row">Brightness <input type="range" id="dimSlider" min="20" max="100" value="45"></label>
+    <div class="muted small">Phone in another room. One task. When the timer ends, take 5–10 minutes off.</div>
+  </div>
+</div>
+
+<div id="sleepModal" class="overlay hidden">
+  <div class="card modal">
+    <h2>Sleep log</h2>
+    <div id="sleepMsg" class="small"></div>
+    <div id="sleepStats" class="stats"></div>
+    <div id="sleepChart" class="chart"></div>
+    <ul id="sleepList" class="upcoming"></ul>
+    <div class="row-c" style="margin-top:12px"><button id="closeSleep" class="ghost">Close</button></div>
+  </div>
+</div>
+
+<div id="settings" class="overlay hidden">
+  <div class="card modal">
+    <div class="row-c"><h2 style="margin:0">Settings</h2><button id="closeSettingsX" class="ghost mini" style="margin-left:auto">✕</button></div>
+
+    <h3>Accent color</h3>
+    <div class="row-c wrap"><div id="swatches" class="swatches"></div>
+      <label class="small muted row-c">Custom <input type="color" id="customColor"></label></div>
+
+    <h3>Background</h3>
+    <div class="row-c seg" id="bgSeg">
+      <button class="ghost mini" data-bg="art">Art</button>
+      <button class="ghost mini" data-bg="blank">Blank</button>
+      <span class="small muted" id="bgNote"></span>
+    </div>
+
+    <h3>Classes</h3>
+    <div class="small muted">Big classes get the deep blocks. Keywords are words in task names that mean that class (used for suggestions). Changes save automatically.</div>
+    <div class="class-row head small muted"><span>Class</span><span>Type</span><span>Keywords</span><span></span></div>
+    <div id="classRows"></div>
+    <div class="row-c"><button id="addClass" class="ghost mini">+ Add class</button><button id="resetClasses" class="ghost mini">Reset to my original classes</button></div>
+
+    <h3>To-do calendar <span class="muted">— this is your Coming up list</span></h3>
+    <ol class="small steps">
+      <li>In <b>Google Calendar</b> on a computer, on the left next to <b>Other calendars</b> click <b>+</b> → <b>Create new calendar</b> → name it <b>To-do</b> → <b>Create calendar</b>.</li>
+      <li>Under <b>Settings for my calendars</b> click <b>To-do</b> → <b>Integrate calendar</b> → copy <b>Secret address in iCal format</b> and paste it below. Keep it private.</li>
+      <li>Add each task to the To-do calendar as an event on its due date (all-day is fine).</li>
+    </ol>
+    <input id="todoUrl" style="width:100%;font-size:12px" placeholder="https://calendar.google.com/calendar/ical/...group.calendar.google.com/private-.../basic.ics">
+
+    <details class="backup">
+    <summary><b>Google Tasks</b> <span class="muted">— optional (if a network blocks script.google.com, it keeps the last list it got)</span></summary>
+    <ol class="small steps">
+      <li>Go to <b>script.google.com</b> → <b>New project</b>. Delete what's there and paste the script <button id="copyScript" class="ghost mini">Copy script</button></li>
+      <li>On the left, next to <b>Services</b> click <b>+</b> → pick <b>Google Tasks API</b> → <b>Add</b>.</li>
+      <li>Top right: <b>Deploy → New deployment</b> → gear ⚙ → <b>Web app</b>. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. → <b>Deploy</b>.</li>
+      <li>Click <b>Authorize access</b> and pick your account. If it says "Google hasn't verified this app", that's because it's your own script: <b>Advanced → Go to (project name)</b> → <b>Allow</b>.</li>
+      <li>Copy the <b>Web app URL</b> (ends in <code>/exec</code>) and paste it here. Keep it private.</li>
+    </ol>
+    <input id="tasksUrl" style="width:100%;font-size:12px" placeholder="https://script.google.com/macros/s/.../exec">
+    </details>
+    <h3>Other calendars <span class="muted">— optional, shows today's events in your task list (one iCal link per line)</span></h3>
+    <textarea id="icalUrls" rows="3" placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"></textarea>
+    <div class="row-c" style="margin-top:10px">
+      <button id="saveSettings" class="primary">Save & sync</button>
+      <button id="closeSettings" class="ghost">Close</button>
+    </div>
+    <div id="settingsMsg" class="muted small"></div>
+  </div>
+</div>
+
+<script src="clockface.js"></script>
+<script src="schedule.js"></script>
+<script src="gtasks-script.js"></script>
+<script src="ical.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
