@@ -32,7 +32,7 @@ const HOME_DEFAULT = 960;   // 4:00 pm
 })();
 
 let state = { tasks:[], calDone:{}, arrival:{}, templates:{}, dayPlans:{}, sleepLog:[], accent:"#7c9cff", dim:45,
-              bg:"art", googleSuggest:true, focusMin:25, notes:"", noteList:[], searchHist:[], dueItems:[], classes:null, skills:[], tasksUrl:"", gtasks:null, gtasksAt:0, gtasksError:"",
+              bg:"art", googleSuggest:true, hintsSeen:false, focusMin:25, notes:"", noteList:[], searchHist:[], dueItems:[], classes:null, skills:[], tasksUrl:"", gtasks:null, gtasksAt:0, gtasksError:"",
               todoUrl:"", todoCache:null, todoAt:0, todoError:"", todoDone:{},
               icalUrls:[], calCache:null, calFetchedAt:0, calError:"", recoHidden:{} };
 async function load(){ for(const k of Object.keys(state)){ const v = await store.get(k); if(v!=null) state[k]=v; } }
@@ -49,6 +49,10 @@ function logical(ts){
 const isSchoolDay = (dow)=> dow>=1 && dow<=5;
 // convert a clock time to "minutes in my day" (after-midnight times land after 24:00)
 const dayMin = (m)=> m < DAY_START ? m+1440 : m;
+
+// ===== one-time hints: the gray "how to" text only shows the first time someone opens Lock In =====
+let showHints = true;                                     // set once saved state loads (see boot)
+const hint = (html, cls="muted small")=> showHints ? `<li class="${cls}">${html}</li>` : "";
 
 // ===== schedule =====
 function baseBlocks(dk, dow){
@@ -211,7 +215,10 @@ function renderSchedule(){
     const cls = [b.kind, b===cur?"current":"", b.e<=mins?"past":"", b.task&&b.task.done?"done":""].join(" ");
     const q = (b.queue||[]).map(t=>`<span class="queue">→ ${esc(t.text)}</span>`).join("");
     return `<li class="${cls}"><span class="tm">${fmt(b.s)}–${fmt(b.e)}</span><span class="what">${b.kind==="task"?"📌 ":""}${esc(b.what)}${q}</span></li>`;
-  }).join("") : `<li class="muted small">Nothing scheduled. Hit ✎ Edit to add blocks.</li>`;
+  }).join("") : `<li class="sched-empty"><div class="se-title">Start adding!</div>
+      <div class="muted small">Build your day: study blocks, practice, breaks, whatever works for you.</div>
+      <button class="primary mini" id="startAdding">+ Add your first block</button></li>`;
+  const sa = $("startAdding"); if(sa) sa.onclick = ()=>{ openEditor(); if(!document.querySelector("#editRows .edit-row")) $("addRow").click(); };
   // Home-at slider only on school days
   const {dow} = logical();
   $("homeWrap").style.visibility = isSchoolDay(dow) ? "visible" : "hidden";
@@ -237,8 +244,9 @@ function renderNow(){
     $("nowTip").textContent = tipFor(cur.subj);
   } else {
     const t = openTasks()[0];
-    $("nowTitle").textContent = next ? "Open time" : (t ? "Keep pushing" : "All clear ✓");
-    $("nowMeta").textContent = t ? `Next task: ${t.text}` : (next ? "" : "Everything's checked off. Hit 🌙 Sleeping now when you call it.");
+    const emptyDay = !currentBlock().blocks.length;
+    $("nowTitle").textContent = next ? "Open time" : t ? "Keep pushing" : emptyDay ? "Your day is open" : "All clear ✓";
+    $("nowMeta").textContent = t ? `Next task: ${t.text}` : next ? "" : emptyDay ? "Add blocks to your Schedule and they'll show up here as you go." : "Everything's checked off. Hit 🌙 Sleeping now when you call it.";
     $("nowBar").style.width = "0";
     $("nowTip").textContent = t ? tipFor(t.subject) : "";
   }
@@ -333,7 +341,7 @@ function renderTasks(){
       <span class="tag">${esc(t.subject)}</span>
       ${!t.done && t.date<dk ? '<span class="tag carry">carried over</span>':''}
       <button class="x" title="Delete">✕</button>
-    </li>`).join("") : `<li class="muted small">No tasks yet. Be specific ("Math 4.3 #1–20", not "math"). Add a time to put it on your schedule.</li>`;
+    </li>`).join("") : hint(`No tasks yet. Be specific ("Math 4.3 #1–20", not "math"). Add a time to put it on your schedule.`);
   const open = list.filter(t=>!t.done).length;
   $("taskCount").textContent = open ? `${open} left` : (list.length ? "all done ✓" : "");
   renderCalToday(); renderRecos();
@@ -465,7 +473,7 @@ function renderUpcoming(anim){
   renderCalDay(byDay);
   // status line
   const bits = [];
-  if(!state.todoUrl && !state.tasksUrl){ $("calStatus").innerHTML = `<a href="#" id="connectLink">Connect your To-do calendar</a> to fill this in.`; $("connectLink").onclick = (e)=>{ e.preventDefault(); openSettings(); }; return; }
+  if(!state.todoUrl && !state.tasksUrl){ $("calStatus").innerHTML = showHints ? `<a href="#" id="connectLink">Connect your To-do calendar</a> to fill this in.` : ""; const cl = $("connectLink"); if(cl) cl.onclick = (e)=>{ e.preventDefault(); openSettings(); }; return; }
   if(state.todoUrl) bits.push(state.todoError ? "To-do calendar sync issue: "+state.todoError : state.todoAt ? `Synced ${new Date(state.todoAt).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}` : "Syncing…");
   if(state.tasksUrl && state.gtasksError) bits.push("Google Tasks: using the last list it got");
   $("calStatus").textContent = bits.join(" · ");
@@ -946,7 +954,7 @@ function renderNotes(){
       <div class="nt" contenteditable="plaintext-only" spellcheck="true">${esc(n.text)}</div>
       <div class="meta">${noteWhen(n.edited || n.at)}${n.edited ? " · edited" : ""}</div>
       <button class="x" title="Delete note">✕</button></li>`).join("")
-    : `<li class="note-empty">No notes yet. Jot down anything you don't want to forget.</li>`;
+    : hint(`No notes yet. Jot down anything you don't want to forget.`, "note-empty");
 }
 function fitNoteInput(){ const t = $("noteInput"); t.style.height = "auto"; t.style.height = Math.min(180, t.scrollHeight + 2) + "px"; }
 async function addNote(){
@@ -997,6 +1005,7 @@ document.addEventListener("keydown", e=>{
 let revealed = false;
 function reveal(){
   if(revealed) return; revealed = true;
+  if(!state.hintsSeen){ state.hintsSeen = true; save("hintsSeen"); }
   const c = $("content"); c.classList.add("shown"); c.style.opacity = 1; c.style.pointerEvents = "auto";
   document.querySelector(".scroll-hint").style.opacity = 0;
   document.body.classList.remove("idle");
@@ -1121,7 +1130,7 @@ function renderSkills(){
         <div class="meta ${streak>=3?"hot":""}">${meta}</div></div>
       <button class="prac ghost ${on?"on":""}">${on ? "✓ Practiced today" : "Practiced today?"}</button>
       <button class="x" title="Remove skill">✕</button></li>`;
-  }).join("") : `<li class="note-empty">Add skills you want to get better at. Tick "Practiced today" whenever you work on one.</li>`;
+  }).join("") : hint(`Add skills you want to get better at. Tick "Practiced today" whenever you work on one.`, "note-empty");
   const done = list.filter(s=>(s.days||[]).includes(dk)).length;
   $("skillCount").textContent = list.length ? `${done}/${list.length} today` : "";
 }
@@ -1166,6 +1175,7 @@ $("skillList").addEventListener("focusout", async e=>{
 function renderAll(){ renderNow(); renderSchedule(); renderTasks(); renderSkills(); renderUpcoming(); renderNotes(); }
 (async function(){
   await load();
+  showHints = !state.hintsSeen;
   applyClasses(); applyBg();
   focusSearch();
   // heading font loads in the background so it never slows the page down

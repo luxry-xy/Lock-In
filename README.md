@@ -23,7 +23,7 @@ Builds are ready for **Chrome, Brave, Edge, Opera / Opera GX and Firefox**. Arc,
 - **Today's tasks.** Type a task with an optional time, like `math hw 5-6`, and it goes onto your schedule at 5–6 PM.
   - Tasks without a time drop into the next block that fits.
   - Unfinished tasks carry over to the next day.
-- **Schedule.** A daily plan you can edit.
+- **Schedule.** Starts empty: click **Start adding!** to build your day with blocks like study time, practice or breaks, then edit it any time.
   - Save changes for today only, for every Monday, or for all days.
   - A **Home at** slider (4:00–6:30) shifts your afternoon when you get home late.
 - **Big-class deep blocks.** Mark classes as Big, Medium, Minor or Club. Big classes get the deep study blocks, and the one with the nearest test goes first.
@@ -100,6 +100,8 @@ build.py      copies src/ + the right manifest into dist/<browser>/ and zips it
 
 Open **⚙︎ Settings**. It's at the top of the page once you scroll down.
 
+The first time you open Lock In, short gray tips explain each section. After that they stay out of the way.
+
 ### 1. Your classes
 Add, rename or remove classes and set each one's type:
 - **Big:** gets the deep study blocks.
@@ -146,7 +148,7 @@ Paste more iCal links to show today's events in your task list.
 
 ## Customizing
 
-- **Default schedule:** edit `defaultBlocks()` in `src/schedule.js`, or just use **✎ Edit** on the page.
+- **Default schedule:** new installs start with an empty schedule. Build yours with **✎ Edit** on the page, or give everyone a starting schedule by returning blocks from `defaultBlocks()` in `src/schedule.js`.
 - **Default classes and tips:** `DEFAULT_CLASSES`, `TIPS` and `SUBJECT_TIPS` in `src/schedule.js`.
 - **Colors and layout:** `src/style.css`.
 - **Background art:** see `src/art/README.md`.

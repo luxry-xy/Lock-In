@@ -53,34 +53,7 @@ const SUBJECT_TIPS = [
 
 const B = (s,e,what,subj)=>({s,e,what,subj});
 
-// Times are for getting home at 4:00 — the "Home at" slider shifts everything from 4:00 on.
-// "Big class" blocks are filled in automatically with your Big classes (whichever has something due first).
-function defaultBlocks(dow){
-  if(dow>=1 && dow<=4) return [
-    B("16:00","17:20","Break","Break"),
-    B("17:20","18:00","Deep block 1","Big class"),
-    B("18:00","19:00","Deep block 2","Big class"),
-    B("19:00","20:00","Dinner + free","Free"),
-    B("20:00","21:00","Homework due tomorrow","Homework"),
-    B("21:00","21:45","Flex: whatever's due soonest","Flex"),
-    B("21:45","21:55","Shutdown — plan tomorrow","Shutdown"),
-    B("21:55","23:00","Free time","Free"),
-  ];
-  if(dow===5) return [
-    B("16:00","16:45","Reset","Reset"),
-    B("16:45","17:30","Catch-up: anything due Monday","Homework"),
-    B("17:30","23:30","Free night 🎉","Free"),
-  ];
-  if(dow===6) return [
-    B("10:00","11:30","Flex: clubs / catch-up (only if something's due)","Flex"),
-    B("11:30","23:00","Free day","Free"),
-  ];
-  return [
-    B("15:00","15:50","Big class review","Big class"),
-    B("15:50","16:00","Break","Break"),
-    B("16:00","16:50","Big class review","Big class"),
-    B("16:50","17:20","Plan the week: check Coming up","Shutdown"),
-    B("17:20","23:00","Free","Free"),
-  ];
-}
+// New installs start with an empty schedule — the Schedule card shows "Start adding!" until you build one.
+// (The "Home at" slider shifts any blocks you add from 4:00 pm on.)
+function defaultBlocks(dow){ return []; }
 
