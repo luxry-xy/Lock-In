@@ -1,6 +1,6 @@
 # Lock In
 
-**[Website](https://luxry-xy.github.io/lock-in/) · [Download](https://github.com/luxry-xy/lock-in/releases/latest)**
+**[Website](https://luxry-xy.github.io/Lock-In/) · [Download](https://github.com/luxry-xy/Lock-In/releases/latest)**
 
 ![Lock In dashboard](docs/img/dashboard.webp)
 
@@ -40,7 +40,7 @@ All of your data (tasks, schedule, settings) stays in your browser's local stora
 
 ## Install
 
-Download the zip for your browser from the [website](https://luxry-xy.github.io/lock-in/) or the [Releases](https://github.com/luxry-xy/lock-in/releases) page, or build it yourself (see **Building** below). Unzip it somewhere permanent, like Documents, because the browser loads the extension from that folder.
+Download the zip for your browser from the [website](https://luxry-xy.github.io/Lock-In/) or the [Releases](https://github.com/luxry-xy/Lock-In/releases) page, or build it yourself (see **Building** below). Unzip it somewhere permanent, like Documents, because the browser loads the extension from that folder.
 
 | Browser | Use | Extensions page |
 |---|---|---|
@@ -148,11 +148,11 @@ Paste more iCal links to show today's events in your task list.
 ## Website (GitHub Pages)
 
 The project site lives in `docs/`. To publish it:
-1. In `docs/index.html`, `const REPO` is set to `luxry-xy/lock-in`. Change it if you fork or rename the repo.
+1. In `docs/index.html`, `const REPO` is set to `luxry-xy/Lock-In`. Change it if you fork or rename the repo.
 2. On GitHub, go to **Settings → Pages**, set **Source** to **Deploy from a branch**, pick **main** and **/docs**, and click **Save**.
 3. Create a **Release** (for example `v1.0.0`) and attach the five zips from `dist/`. The site's download buttons always point to the newest release.
 
-The site will be at `https://luxry-xy.github.io/lock-in/`.
+The site will be at `https://luxry-xy.github.io/Lock-In/`.
 
 ## License
 
