@@ -128,12 +128,6 @@ body.boot *, body.boot *::before{transition:none!important;animation:none!import
 .class-row .del{border:none;color:var(--muted);padding:0}
 .modal h3{margin-top:22px;color:var(--text)}
 
-.skills{margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
-.skills .t{flex:1;min-width:0}
-.skills .streak{font-size:11px;color:var(--muted);white-space:nowrap}
-.skills .streak.hot{color:var(--warn)}
-.skills .prac{font-size:11.5px;padding:3px 9px;border-radius:99px;white-space:nowrap}
-.skills .prac.on{background:var(--acc-soft);border-color:var(--acc-line);color:var(--accent)}
 
 /* hero: big clock + search (these stay visible when the page is faded) */
 .hero{height:100vh;margin:-28px -36px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-bottom:8vh;position:relative}
@@ -166,11 +160,11 @@ details.backup summary{cursor:pointer;font-size:13px}
 
 /* ===== The three cards: the one under your cursor pops out, the others shrink back ===== */
 main{position:relative}
-main>.card{position:relative;transform-origin:50% 0;will-change:transform;
+main .card{position:relative;transform-origin:50% 0;will-change:transform;
   transition:transform .55s cubic-bezier(.22,1,.36,1), opacity .55s cubic-bezier(.22,1,.36,1), box-shadow .55s ease, border-color .55s ease}
 @media (hover:hover){
-  main:has(>.card:hover)>.card:not(:hover){transform:scale(.965);opacity:.55}
-  main>.card:hover{transform:scale(1.025);z-index:3;border-color:var(--acc-line);
+  main:has(.card:hover) .card:not(:hover){transform:scale(.965);opacity:.55}
+  main .card:hover{transform:scale(1.025);z-index:3;border-color:var(--acc-line);
     box-shadow:0 22px 60px rgba(0,0,0,.55),0 0 0 1px var(--acc-line),0 0 40px color-mix(in srgb,var(--accent) 12%,transparent)}
 }
 
@@ -213,14 +207,13 @@ main>.card{position:relative;transform-origin:50% 0;will-change:transform;
 /* orchids hang in from the top-right corner */
 .art .orchid{height:46vh;right:-2vw;top:-6vh;opacity:.07;transform:scaleX(-1) rotate(-14deg)}
 .art .lily  {height:46vh;right:-4vw;bottom:0;opacity:.07}
-
-.art .koi  {opacity:.10;will-change:transform}
-.art .koi-a{height:36vh;left:15vw;top:7vh;--r:-28deg;animation:koiA 26s ease-in-out infinite alternate}
-.art .koi-b{height:38vh;right:14vw;bottom:5vh;--r:-14deg;animation:koiB 30s ease-in-out infinite alternate}
-@keyframes koiA{from{transform:rotate(var(--r)) translate(0,0)} to{transform:rotate(calc(var(--r) + 7deg)) translate(14px,22px)}}
-@keyframes koiB{from{transform:rotate(var(--r)) translate(0,0)} to{transform:rotate(calc(var(--r) - 6deg)) translate(-12px,18px)}}
-@media (prefers-reduced-motion:reduce){.art .koi{animation:none;transform:rotate(var(--r))}}
+.art .koi  {opacity:.10}
+/* still koi: angled from the very first frame, no animation */
+.art .koi-a{height:36vh;left:15vw;top:7vh;transform:rotate(-28deg)}
+.art .koi-b{height:38vh;right:14vw;bottom:5vh;transform:rotate(-14deg)}
 @media (max-width:900px){.art .koi-a{left:2vw}.art .koi-b{right:2vw}}
+
+
 
 /* Background: Art / Blank */
 body.no-art .art{display:none}
@@ -239,3 +232,53 @@ body.no-art .art{display:none}
 .hist li:hover .x,.hist li.sel .x{opacity:1}
 .hist li:hover,.hist li.sel{background:rgba(255,255,255,.07)}
 .hist li.sel{box-shadow:inset 2px 0 0 var(--accent)}
+
+/* ===== Little pop-up after adding something ===== */
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,24px);opacity:0;pointer-events:none;z-index:20;
+  display:flex;align-items:center;gap:14px;padding:12px 16px 12px 18px;border-radius:14px;
+  background:rgba(23,26,33,.96);border:1px solid var(--acc-line);box-shadow:0 18px 50px rgba(0,0,0,.55);
+  backdrop-filter:blur(12px);transition:opacity .35s ease,transform .45s cubic-bezier(.22,1,.36,1)}
+.toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast .tt{font-family:var(--font-head);font-weight:600;font-size:14.5px}
+.toast .ts{font-size:13px;color:var(--muted);margin-top:1px}
+.toast .ts b{color:var(--accent);font-weight:600}
+.toast button{padding:5px 10px;font-size:12.5px}
+#gcalTime{width:120px}
+.hist li.suggest .ic{font-size:15px}
+
+/* Focus session length slider (5 min – 5 hr) */
+.focus-len{display:flex;align-items:center;justify-content:center;gap:12px;margin:-4px auto 18px;width:min(460px,90vw)}
+.focus-len input{flex:1;accent-color:var(--accent);cursor:pointer}
+.focus-len b{min-width:92px;text-align:left;font-family:var(--font-head);font-weight:600;font-variant-numeric:tabular-nums}
+
+/* Schedule + Notes stacked in the middle column, with a little space between */
+main>.col{display:flex;flex-direction:column;gap:26px;min-width:0}
+/* Notes: each note is its own little box */
+.note-form{display:flex;gap:8px;align-items:flex-end;margin-bottom:14px}
+.note-form textarea{flex:1;min-width:0;resize:none;overflow:hidden;min-height:40px;max-height:180px;padding:9px 12px;
+  font:14px/1.5 inherit;font-family:inherit;color:var(--text);background:transparent;border:1px solid var(--line);border-radius:10px}
+.note-form textarea:focus{border-color:var(--acc-line);outline:none}
+.note-form textarea::placeholder{color:var(--muted);opacity:.75}
+.note-list{display:flex;flex-direction:column;gap:10px}
+.note{position:relative;padding:10px 34px 8px 13px;border:1px solid var(--line);border-radius:12px;background:#13161c;
+  transition:border-color .25s, background .25s, opacity .3s, transform .3s}
+.note:hover{border-color:color-mix(in srgb,var(--accent) 28%,var(--line))}
+.note.editing{border-color:var(--acc-line);background:var(--acc-soft)}
+.note .nt{white-space:pre-wrap;word-break:break-word;font-size:14px;line-height:1.5;outline:none;cursor:text;min-height:1.5em}
+.note .meta{font-size:11px;color:var(--muted);margin-top:4px}
+.note .x{position:absolute;top:6px;right:6px;border:none;background:none;color:var(--muted);padding:2px 6px;font-size:12px;opacity:0;cursor:pointer}
+.note:hover .x,.note.editing .x{opacity:1}
+.note.leaving{opacity:0;transform:scale(.97)}
+.note-empty{font-size:12.5px;color:var(--muted)}
+.pill:empty{display:none}
+
+/* Skills: its own card, one box per skill */
+.skills-card .note-form input{flex:1;min-width:0}
+.skill{display:flex;align-items:center;gap:10px;padding:10px 34px 10px 13px}
+.skill .sk{flex:1;min-width:0}
+.skill .nt{font-weight:500}
+.skill .meta{margin-top:3px}
+.skill .meta.hot{color:var(--warn)}
+.skill .prac{font-size:11.5px;padding:5px 10px;border-radius:99px;white-space:nowrap;flex:none}
+.skill .prac.on{background:var(--acc-soft);border-color:var(--acc-line);color:var(--accent)}
+.skill .x{top:50%;transform:translateY(-50%)}

@@ -48,6 +48,7 @@
 </section>
 
 <main>
+  <div class="col">
   <section class="card">
     <h2>Today's tasks <span id="taskCount" class="pill"></span></h2>
     <form id="taskForm" class="taskform">
@@ -62,16 +63,18 @@
     <ul id="taskList" class="tasks"></ul>
     <div id="calToday"></div>
 
-    <div class="skills">
-      <h2>Skills to work on <span id="skillCount" class="pill"></span></h2>
-      <form id="skillForm">
-        <input id="skillInput" placeholder="e.g. essay intros, mental math, public speaking" autocomplete="off">
-        <button class="ghost">Add</button>
-      </form>
-      <ul id="skillList" class="tasks"></ul>
-    </div>
   </section>
+    <section class="card skills-card">
+      <h2>Skills to work on <span id="skillCount" class="pill"></span></h2>
+      <form id="skillForm" class="note-form">
+        <input id="skillInput" placeholder="e.g. essay intros, mental math, public speaking" autocomplete="off">
+        <button class="primary">Add</button>
+      </form>
+      <ul id="skillList" class="note-list"></ul>
+    </section>
+  </div>
 
+  <div class="col">
   <section class="card sched-card">
     <h2>Schedule <span id="dayName" class="pill"></span>
       <button id="editBtn" class="ghost mini">✎ Edit</button></h2>
@@ -90,6 +93,15 @@
     </div>
     <button id="sleepBtn" class="sleep-btn">🌙 Sleeping now</button>
   </section>
+    <section class="card notes-card">
+      <h2>Notes <span id="notesCount" class="pill"></span></h2>
+      <form id="noteForm" class="note-form">
+        <textarea id="noteInput" rows="1" placeholder="Write a note… Enter to add" spellcheck="true"></textarea>
+        <button class="primary">Add</button>
+      </form>
+      <ul id="noteList" class="note-list"></ul>
+    </section>
+  </div>
 
   <section class="card">
     <h2>Coming up <span class="pill">To-do</span></h2>
@@ -106,16 +118,19 @@
       <div id="calDay" class="cal-day"></div>
     </div>
     <div id="calStatus" class="muted small"></div>
-    <h3>Add to your To-do calendar</h3>
+    <h3>Add something due</h3>
     <form id="gcalForm">
       <input id="gcalText" placeholder="e.g. History essay due" autocomplete="off">
-      <input id="gcalDate" type="date" title="Due date (optional)">
-      <button class="ghost">Add</button>
+      <input id="gcalDate" type="date" title="Due date">
+      <input id="gcalTime" type="time" title="Due time (optional)">
+      <button class="primary">Add</button>
     </form>
-    <div id="gtAddMsg" class="muted small">Opens Google Calendar with it filled in — hit Save there. ✓ hides an item here once it's done.</div>
+    <div id="gtAddMsg" class="muted small">Goes straight onto your calendar here. ✓ clears it once it's done.</div>
   </section>
 </main>
 </div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <div id="lockOverlay" class="overlay lock hidden">
   <div id="lockInner" class="lock-inner">
@@ -123,9 +138,12 @@
     <div id="lockTitle" class="lock-title"></div>
     <div id="lockTask" class="lock-task"></div>
     <div id="lockTimer" class="lock-timer">25:00</div>
+    <div class="focus-len">
+      <span class="small muted">Session</span>
+      <input type="range" id="focusSlider" min="0" max="27" step="1" aria-label="Focus session length">
+      <b id="focusLabel">25 min</b>
+    </div>
     <div class="lock-buttons">
-      <button data-min="25" class="ghost">25 min</button>
-      <button data-min="50" class="ghost">50 min</button>
       <button id="lockPause" class="ghost">Pause</button>
       <button id="lockDone" class="primary">✓ Task done</button>
       <button id="lockExit" class="ghost">Exit</button>
@@ -162,8 +180,13 @@
       <span class="small muted" id="bgNote"></span>
     </div>
 
-    <h3>Search history</h3>
-    <div class="row-c"><button id="clearHist" class="ghost mini">Clear search history</button><span class="small muted" id="histCount"></span></div>
+    <h3>Search</h3>
+    <div class="row-c seg" id="suggestSeg">
+      <span class="small muted">Google suggestions while typing</span>
+      <button class="ghost mini" data-g="on">On</button>
+      <button class="ghost mini" data-g="off">Off</button>
+    </div>
+    <div class="row-c" style="margin-top:8px"><button id="clearHist" class="ghost mini">Clear search history</button><span class="small muted" id="histCount"></span></div>
 
     <h3>Classes</h3>
     <div class="small muted">Big classes get the deep blocks. Keywords are words in task names that mean that class (used for suggestions). Changes save automatically.</div>
@@ -180,7 +203,8 @@
     <input id="todoUrl" style="width:100%;font-size:12px" placeholder="https://calendar.google.com/calendar/ical/...group.calendar.google.com/private-.../basic.ics">
 
     <details class="backup">
-    <summary><b>Google Tasks</b> <span class="muted">— optional (if a network blocks script.google.com, it keeps the last list it got)</span></summary>
+    <summary><b>Google sync</b> <span class="muted">— sends what you add to Google Calendar, and reads Google Tasks (if a network blocks Google scripts, Lock In keeps retrying until it gets through)</span></summary>
+    <p class="small"><b>Set this up before?</b> Copy the new script, paste it over the old one in script.google.com, save, then <b>Deploy → Manage deployments → ✎ Edit → Version: New version → Deploy</b>, and <b>Allow</b> the new Google Calendar permission. Your link stays the same.</p>
     <ol class="small steps">
       <li>Go to <b>script.google.com</b> → <b>New project</b>. Delete what's there and paste the script <button id="copyScript" class="ghost mini">Copy script</button></li>
       <li>On the left, next to <b>Services</b> click <b>+</b> → pick <b>Google Tasks API</b> → <b>Add</b>.</li>
@@ -197,6 +221,7 @@
       <button id="closeSettings" class="ghost">Close</button>
     </div>
     <div id="settingsMsg" class="muted small"></div>
+    <div id="verLabel" class="muted small" style="margin-top:14px;opacity:.6"></div>
   </div>
 </div>
 

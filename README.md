@@ -17,7 +17,7 @@ Builds are ready for **Chrome, Brave, Edge, Opera / Opera GX and Firefox**. Arc,
 ## Features
 
 - **Clock and search first.** New tabs open to just a big thin-line clock and a search bar with the cursor already in it. Start typing or paste right away.
-- **Search history.** As you type, up to 5 of your past searches that match show up. Use ↑/↓ and Enter to pick one, ✕ to remove one, or clear them all in Settings. History stays in your browser.
+- **Search suggestions.** As you type, up to 5 suggestions show: your past searches first (from Lock In and from your browser's own history), then Google's suggestions. Click into an empty bar to see your recent searches. Use ↑/↓ and Enter to pick one. Google suggestions can be turned off in Settings.
 - **Scroll to reveal.** The rest of the page fades in as you scroll down, and stays once it's fully shown.
 - **Right now card.** Shows the current block of your day, a countdown, and a study tip for that subject.
 - **Today's tasks.** Type a task with an optional time, like `math hw 5-6`, and it goes onto your schedule at 5–6 PM.
@@ -32,12 +32,19 @@ Builds are ready for **Chrome, Brave, Edge, Opera / Opera GX and Firefox**. Arc,
   - Click a day to see what's due.
   - Tests and quizzes show in red.
 - **Suggestions.** Upcoming tests turn into "Study for …" suggestions you can add in one click. They show up 10 days before a test and 7 days before other assignments.
-- **Lock in mode.** A full-screen focus timer (25 or 50 minutes) with a dimmer, showing one task at a time.
-- **Skills to work on.** Track skills you're improving, with daily "practiced" checks and streaks.
+- **Add something due.** Type a name, a date and an optional time, and it goes straight onto the month calendar. A small pop-up confirms when it's due, with Undo. With Google sync set up, it's also added to your Google Calendar, and if a network blocks Google, Lock In keeps retrying until it gets through.
+- **Lock in mode.** A full-screen focus timer with a session slider from 5 minutes to 5 hours, a dimmer, and one task at a time.
+- **Notes.** A notes card under the schedule. Each note is its own entry, with Enter to add, click to edit, and ✕ to delete (with Undo).
+- **Skills to work on.** Its own card, one entry per skill, with a daily "Practiced today" check and streaks. Click a skill to rename it.
 - **Sleep log.** Tap "Sleeping now" to log bedtimes and see your average, earliest and latest.
 - **Your style.** Pick any accent color. Choose a **Blank** background or **Art**, which shows faint white art around the clock (add your own; see `src/art/README.md`).
 
-All of your data (tasks, schedule, settings) stays in your browser's local storage. Nothing is sent anywhere except the calendar and Google Tasks links **you** add, which are only read from Google.
+**Privacy.** Your tasks, notes, schedule and settings stay in your browser's local storage. There are no accounts and no tracking. Lock In only talks to Google for what you turn on:
+- It reads the calendar and Google Tasks links you add.
+- With Google sync set up, it adds the things you mark as due to your Google Calendar.
+- While you type in the search bar, it asks Google for suggestions, the same way google.com does. You can turn this off in Settings.
+
+To find your past searches, Lock In reads your browser history on your own computer. It never leaves your computer.
 
 ## Install
 
@@ -110,8 +117,8 @@ Add, rename or remove classes and set each one's type:
 
 Keep the secret address private, because anyone who has it can read that calendar.
 
-### 3. Google Tasks (optional)
-Google Tasks has no shareable feed, so Lock In uses a tiny Apps Script that runs in your own Google account:
+### 3. Google sync: Google Tasks and adding to Google Calendar (optional)
+Lock In uses a tiny Apps Script that runs in your own Google account. It reads your Google Tasks and adds the things you mark as due to your To-do calendar:
 1. Click **Copy script** in Settings. The same script is in `src/google-tasks-script.gs`.
 2. Go to [script.google.com](https://script.google.com), click **New project**, and paste the script over what's there.
 3. Next to **Services**, click **+**, choose **Google Tasks API**, and click **Add**.
@@ -119,7 +126,9 @@ Google Tasks has no shareable feed, so Lock In uses a tiny Apps Script that runs
 5. Click **Authorize access**. Google will say the app isn't verified, because it's your own script, so click **Advanced**, then **Go to …**, then **Allow**.
 6. Paste the Web app URL (it ends in `/exec`) into Settings.
 
-Anyone with that URL can read and edit your tasks, so keep it private.
+Anyone with that URL can read and edit your tasks and add events to your calendar, so keep it private.
+
+**Updating from v1.1 or earlier?** Paste the new script over the old one, save, then click **Deploy → Manage deployments → ✎ Edit → Version: New version → Deploy**, and **Allow** the new Google Calendar permission. Your link stays the same.
 
 ### 4. Other calendars (optional)
 Paste more iCal links to show today's events in your task list.

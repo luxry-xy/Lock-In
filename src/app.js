@@ -32,7 +32,7 @@ const HOME_DEFAULT = 960;   // 4:00 pm
 })();
 
 let state = { tasks:[], calDone:{}, arrival:{}, templates:{}, dayPlans:{}, sleepLog:[], accent:"#7c9cff", dim:45,
-              bg:"art", searchHist:[], classes:null, skills:[], tasksUrl:"", gtasks:null, gtasksAt:0, gtasksError:"",
+              bg:"art", googleSuggest:true, focusMin:25, notes:"", noteList:[], searchHist:[], dueItems:[], classes:null, skills:[], tasksUrl:"", gtasks:null, gtasksAt:0, gtasksError:"",
               todoUrl:"", todoCache:null, todoAt:0, todoError:"", todoDone:{},
               icalUrls:[], calCache:null, calFetchedAt:0, calError:"", recoHidden:{} };
 async function load(){ for(const k of Object.keys(state)){ const v = await store.get(k); if(v!=null) state[k]=v; } }
@@ -114,9 +114,20 @@ function upcomingItems(all){
     const d = new Date(e.start), key = "c|"+e.uid+"|"+e.start;
     if(state.todoDone[key]) continue;
     const day = new Date(d); day.setHours(0,0,0,0);
+    if((state.dueItems||[]).some(x=>x.done && x.title.toLowerCase()===cleanTitle(e.title).toLowerCase() && x.date===ymd(day))) continue;
     if(!all && day < oldest) continue;
     out.push({key, uid:key, title:cleanTitle(e.title), date:d, allDay:e.allDay, src:"cal"});
     seen.add(cleanTitle(e.title).toLowerCase()+"|"+ymd(day));
+  }
+  for(const t of (state.dueItems||[])){                                 // things added right here in Lock In
+    if(t.done) continue;
+    if(seen.has(t.title.toLowerCase()+"|"+t.date)) continue;           // Google Calendar already has it — show that copy
+    const [y,m,d] = t.date.split("-").map(Number);
+    const dt = new Date(y, m-1, d, ...(t.time ? t.time.split(":").map(Number) : [0,0]));
+    const day = new Date(y, m-1, d);
+    if(!all && day < oldest) continue;
+    out.push({key:"l|"+t.id, uid:"l|"+t.id, title:t.title, date:dt, allDay:!t.time, src:"local", local:t, pending:!t.synced});
+    seen.add(t.title.toLowerCase()+"|"+t.date);
   }
   if(state.tasksUrl && state.gtasks) for(const t of state.gtasks){
     const key = "g|"+t.id; if(state.todoDone[key]) continue;
@@ -468,7 +479,7 @@ function renderCalDay(byDay){
     const its = (byDay || calItemsByDay())[calSel] || [];
     const label = calSel===ymd(logical().date) ? "Today" : d.toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"});
     html += `<h3>${label}<button class="ghost addhere" data-d="${calSel}">+ Add on this day</button></h3><ul class="upcoming">`
-      + (its.length ? its.map(it=>`<li data-key="${esc(it.key)}"><span>${esc(it.title)}${it.date && !it.allDay ? ` <span class="muted">· ${it.date.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}</span>`:""}${it.list && it.list!=="My Tasks" ? ` <span class="list">· ${esc(it.list)}</span>`:""}</span><button class="chk" title="Done — hide it">✓</button></li>`).join("")
+      + (its.length ? its.map(it=>`<li data-key="${esc(it.key)}"><span>${esc(it.title)}${it.pending ? ` <span class="tag ${state.tasksUrl?"carry":""}" title="${state.tasksUrl?"Will be added to Google Calendar the next time Lock In can reach Google":"Only in Lock In — set up Google sync in ⚙︎ to send it to Google Calendar"}">${state.tasksUrl?"⟳ not synced yet":"only here"}</span>`:""}${it.date && !it.allDay ? ` <span class="muted">· ${it.date.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}</span>`:""}${it.list && it.list!=="My Tasks" ? ` <span class="list">· ${esc(it.list)}</span>`:""}</span><button class="chk" title="Done — hide it">✓</button></li>`).join("")
                     : `<li class="muted small">Nothing due.</li>`) + `</ul>`;
   }
   if(undated.length) html += `<h3 style="margin-top:12px">No date</h3><ul class="upcoming">` + undated.slice(0,8).map(it=>`<li data-key="${esc(it.key)}"><span>${esc(it.title)}</span><button class="chk" title="Done — hide it">✓</button></li>`).join("") + `</ul>`;
@@ -501,7 +512,8 @@ $("calDay").addEventListener("click", async e=>{
   if(!e.target.matches(".chk")) return;
   const li = e.target.closest("li[data-key]"); const it = upcomingItems(true).find(x=>x.key===li.dataset.key); if(!it) return;
   li.style.transition = "opacity .3s"; li.style.opacity = .3;
-  state.todoDone[it.key] = true; await save("todoDone");
+  if(it.src==="local"){ it.local.done = true; await save("dueItems"); }
+  else { state.todoDone[it.key] = true; await save("todoDone"); }
   if(it.src==="gt"){ gtasksCall({action:"complete", list:it.gt.list, id:it.gt.id}).then(async r=>{ if(r.ok){ state.gtasks = state.gtasks.filter(x=>x!==it.gt); await save("gtasks"); } }).catch(()=>{}); }
   setTimeout(renderAll, 250);
 });
@@ -576,19 +588,65 @@ async function syncCalendar(force){
   renderAll();
 }
 
-// Add to the To-do calendar (opens Google Calendar with it filled in)
+// Add something due — saved right here (no Google Calendar tab), then a little pop-up confirms it
 $("gcalDate").value = ymd(logical().date);
-$("gcalForm").addEventListener("submit", (e)=>{
+let toastTimer = null;
+function toast(title, sub, undo){
+  const t = $("toast");
+  t.innerHTML = `<div><div class="tt">${esc(title)}</div><div class="ts">${sub}</div></div>` + (undo ? `<button class="ghost" id="toastUndo">Undo</button>` : "");
+  t.classList.add("show");
+  if(undo) $("toastUndo").onclick = ()=>{ undo(); t.classList.remove("show"); };
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove("show"), 4500);
+}
+function dueLabel(date, time){
+  const [y,m,d] = date.split("-").map(Number), dt = new Date(y,m-1,d), today = logical().date;
+  const days = Math.round((dt - today)/864e5);
+  const dayTxt = days===0 ? "today" : days===1 ? "tomorrow" : dt.toLocaleDateString(undefined,{weekday:"long", month:"short", day:"numeric"});
+  const timeTxt = time ? " at " + new Date(y,m-1,d,...time.split(":").map(Number)).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}) : "";
+  const away = days>1 ? ` · in ${days} days` : "";
+  return `Due <b>${dayTxt}${timeTxt}</b>${away}`;
+}
+// Send anything added here to Google Calendar (through your Google script). Retries until it gets through.
+let dueSyncing = false;
+async function syncDueItems(){
+  if(!state.tasksUrl || dueSyncing) return {sent:0, failed:0};
+  dueSyncing = true; let sent = 0, failed = 0;
+  try{
+    for(const t of (state.dueItems||[]).filter(x=>!x.synced && !x.done)){
+      try{
+        const r = await gtasksCall({action:"addEvent", title:t.title, date:t.date, time:t.time||null, cal:todoCalendarId()||null});
+        if(r && r.ok){ t.synced = true; t.eventId = r.id; sent++; }
+        else { failed++; t.syncError = (r && r.error) || "not saved"; }
+      }catch(e){ failed++; t.syncError = e.message; break; }            // network blocked — try again later
+    }
+    if(sent || failed) await save("dueItems");
+    if(sent) setTimeout(()=>syncTodo(true), 15000);
+  } finally { dueSyncing = false; }
+  return {sent, failed};
+}
+
+$("gcalForm").addEventListener("submit", async (e)=>{
   e.preventDefault();
   const title = $("gcalText").value.trim(); if(!title) return;
-  const [y,m,d] = ($("gcalDate").value || ymd(new Date())).split("-").map(Number);
-  const a1 = new Date(y,m-1,d), b1 = new Date(y,m-1,d+1);
-  const f = (x)=>`${x.getFullYear()}${pad(x.getMonth()+1)}${pad(x.getDate())}`;
-  const src = todoCalendarId() ? `&src=${encodeURIComponent(todoCalendarId())}` : "";
-  window.open(`https://calendar.google.com/calendar/r/eventedit?text=${encodeURIComponent(title)}&dates=${f(a1)}/${f(b1)}${src}`, "_blank");
-  $("gcalText").value = "";
-  $("gtAddMsg").textContent = "In Google Calendar, check the calendar is set to To-do, then Save. It'll show up here within a few minutes.";
-  setTimeout(()=>syncTodo(true), 45e3); setTimeout(()=>syncTodo(true), 120e3);
+  const date = $("gcalDate").value || ymd(logical().date), time = $("gcalTime").value || null;
+  const item = {id:Math.random().toString(36).slice(2), title, date, time};
+  state.dueItems = [...(state.dueItems||[]), item]; await save("dueItems");
+  $("gcalText").value = ""; $("gcalTime").value = "";
+  calSel = date; const [y,m] = date.split("-").map(Number);              // jump the calendar to that day
+  calView = {y, m:m-1}; const t = logical().date; calUserMoved = !(t.getFullYear()===y && t.getMonth()===m-1);
+  renderAll();
+  const undo = async ()=>{
+    state.dueItems = state.dueItems.filter(x=>x.id!==item.id); await save("dueItems"); renderAll();
+    if(item.synced && item.eventId) gtasksCall({action:"deleteEvent", id:item.eventId, cal:todoCalendarId()||null}).catch(()=>{});
+  };
+  if(!state.tasksUrl){
+    toast(`Added “${title}”`, dueLabel(date, time) + `<br>Saved in Lock In · set up Google sync in ⚙︎ to send it to Google Calendar`, undo);
+    return;
+  }
+  toast(`Added “${title}”`, dueLabel(date, time) + `<br>Adding to Google Calendar…`, undo);
+  const r = await syncDueItems(); renderAll();
+  const line = item.synced ? `<br>Added to Google Calendar ✓` : `<br>Saved here · will add to Google Calendar when it can reach Google`;
+  if($("toast").classList.contains("show")) toast(`Added “${title}”`, dueLabel(date, time) + line, undo);
 });
 
 // ===== Sleep log =====
@@ -627,6 +685,20 @@ $("closeSleep").onclick = ()=>$("sleepModal").classList.add("hidden");
 
 // ===== Lock-in mode =====
 let timer = {end:0, remaining:25*60e3, running:false};
+// Session lengths on the slider: 5-min steps up to an hour, then 15-min steps up to 5 hours
+const FOCUS_STEPS = [...Array.from({length:12},(_,i)=>5*(i+1)), ...Array.from({length:16},(_,i)=>75+15*i)];   // 5…60, 75…300
+const fmtLen = (m)=> m<60 ? `${m} min` : `${Math.floor(m/60)} hr${m%60 ? ` ${m%60} min` : ""}`;
+function syncFocusSlider(){
+  const m = state.focusMin || 25;
+  let i = FOCUS_STEPS.findIndex(x=>x>=m); if(i<0) i = FOCUS_STEPS.length-1;
+  $("focusSlider").value = i; $("focusLabel").textContent = fmtLen(FOCUS_STEPS[i]);
+}
+async function setFocusLen(i){
+  i = Math.max(0, Math.min(FOCUS_STEPS.length-1, i));
+  state.focusMin = FOCUS_STEPS[i]; $("focusSlider").value = i; $("focusLabel").textContent = fmtLen(state.focusMin);
+  startTimer(state.focusMin);                                     // restart the countdown at the new length
+  await save("focusMin");
+}
 function topTask(){
   const {cur} = currentBlock();
   if(cur && cur.task && !cur.task.done) return cur.task;
@@ -644,7 +716,8 @@ function openLock(){
   applyDim();
   $("lockOverlay").classList.remove("hidden");
   document.documentElement.requestFullscreen?.().catch(()=>{});
-  if(!timer.running) startTimer(25);
+  syncFocusSlider();
+  if(!timer.running) startTimer(state.focusMin || 25);
 }
 function closeLock(){
   $("lockOverlay").classList.add("hidden");
@@ -655,13 +728,15 @@ function startTimer(min){ timer = {remaining:min*60e3, end:Date.now()+min*60e3, 
 function tickTimer(){
   if($("lockOverlay").classList.contains("hidden")) return;
   const ms = timer.running ? Math.max(0, timer.end-Date.now()) : timer.remaining;
-  $("lockTimer").textContent = `${pad(Math.floor(ms/60e3))}:${pad(Math.floor(ms/1000)%60)}`;
+  const s = Math.floor(ms/1000), hh = Math.floor(s/3600), mm = Math.floor(s/60)%60, ss = s%60;
+  $("lockTimer").textContent = hh ? `${hh}:${pad(mm)}:${pad(ss)}` : `${pad(mm)}:${pad(ss)}`;
   if(timer.running && ms===0){ timer.running=false; timer.remaining=0; $("lockTimer").textContent="Break ☕"; document.title="⏰ Break time"; }
 }
 $("lockBtn").onclick = openLock;
 $("lockExit").onclick = closeLock;
 $("dimSlider").addEventListener("input", async e=>{ state.dim=+e.target.value; applyDim(); await save("dim"); });
-document.querySelectorAll(".lock-buttons [data-min]").forEach(b=>b.onclick=()=>startTimer(+b.dataset.min));
+$("focusSlider").addEventListener("input", e=>setFocusLen(+e.target.value));
+$("focusSlider").addEventListener("wheel", e=>{ e.preventDefault(); setFocusLen(+$("focusSlider").value + (e.deltaY>0 ? -1 : 1)); }, {passive:false});
 $("lockPause").onclick = ()=>{
   if(timer.running){ timer.remaining=Math.max(0,timer.end-Date.now()); timer.running=false; $("lockPause").textContent="Resume"; }
   else { timer.end=Date.now()+timer.remaining; timer.running=true; $("lockPause").textContent="Pause"; }
@@ -700,19 +775,70 @@ function rememberSearch(q){
   state.searchHist = [q, ...(state.searchHist||[]).filter(h=>h.toLowerCase()!==k)].slice(0, HIST_MAX);
   return save("searchHist");
 }
-function histMatches(q){
+// Suggestions come from three places (up to 5 total):
+//   ↺ searches made from this bar · ↺ searches you've done anywhere in the browser · 🔍 Google's suggestions for what you're typing
+function lockinMatches(q){
   const all = state.searchHist || [], t = q.trim().toLowerCase();
   if(!t) return all.slice(0, HIST_SHOW);
   const hits = all.filter(h=>{ const l = h.toLowerCase(); return l.includes(t) && l!==t; });
-  return [...hits.filter(h=>h.toLowerCase().startsWith(t)), ...hits.filter(h=>!h.toLowerCase().startsWith(t))].slice(0, HIST_SHOW);
+  return [...hits.filter(h=>h.toLowerCase().startsWith(t)), ...hits.filter(h=>!h.toLowerCase().startsWith(t))];
+}
+const SEARCH_HOSTS = /(^|\.)(google\.[a-z.]+|bing\.com|duckduckgo\.com|search\.yahoo\.com|ecosia\.org|search\.brave\.com)$/i;
+function browserSearches(q){
+  return new Promise(res=>{
+    if(!(hasChrome && chrome.history && chrome.history.search)) return res([]);
+    // ask for recent pages and match the search words ourselves (the browser's own text search misses encoded search links)
+    chrome.history.search({text:"", startTime:Date.now()-365*864e5, maxResults:5000}, items=>{
+      const seen = new Set(), out = [];
+      for(const it of (items||[]).sort((x,y)=>(y.lastVisitTime||0)-(x.lastVisitTime||0))){
+        try{
+          const u = new URL(it.url); if(!SEARCH_HOSTS.test(u.hostname)) continue;
+          const term = (u.searchParams.get("q") || u.searchParams.get("p") || "").trim();
+          const k = term.toLowerCase(), t = q.trim().toLowerCase();
+          if(!term || seen.has(k) || (t && !k.includes(t))) continue;
+          seen.add(k); out.push(term);
+        }catch(e){}
+      }
+      res(out);
+    });
+  });
+}
+let suggestCtl = null;
+async function googleSuggest(q){
+  if(!q.trim() || state.googleSuggest === false) return [];
+  try{
+    if(suggestCtl) suggestCtl.abort(); suggestCtl = new AbortController();
+    const r = await fetch("https://suggestqueries.google.com/complete/search?client=firefox&q="+encodeURIComponent(q), {signal:suggestCtl.signal});
+    const j = await r.json(); return Array.isArray(j[1]) ? j[1] : [];
+  }catch(e){ return []; }
+}
+let histReq = 0;
+async function showSuggestions(q, {google=true}={}){
+  const id = ++histReq, t = q.trim().toLowerCase();
+  const fits = (s)=>{ const l = s.toLowerCase(); return !t || (l.includes(t) && l!==t); };
+  const past = [];
+  const add = (s, kind)=>{ if(past.length < HIST_SHOW && !past.some(p=>p.text.toLowerCase()===s.toLowerCase())) past.push({text:s, kind}); };
+  lockinMatches(q).forEach(s=>add(s,"past"));
+  renderHist(past.slice(0, HIST_SHOW));                                    // show what we have right away
+  (await browserSearches(q)).filter(fits).slice(0, 8).forEach(s=>add(s,"past"));
+  if(id !== histReq) return;
+  const keepPast = google && t ? Math.min(past.length, 3) : past.length;   // leave room for fresh suggestions
+  let list = past.slice(0, keepPast);
+  if(google && t){
+    const g = await googleSuggest(q); if(id !== histReq) return;
+    for(const s of g){ if(list.length >= HIST_SHOW) break; if(s.toLowerCase()!==t && !list.some(p=>p.text.toLowerCase()===s.toLowerCase())) list.push({text:s, kind:"suggest"}); }
+  }
+  for(const p of past){ if(list.length >= HIST_SHOW) break; if(!list.includes(p)) list.push(p); }
+  renderHist(list);
 }
 function renderHist(list){
-  histItems = list; histSel = -1;
+  list = list.map(x=> typeof x==="string" ? {text:x, kind:"past"} : x);
+  histItems = list.map(x=>x.text); histSel = -1;
   const box = $("searchHist"), q = $("search").value.trim();
   if(!list.length){ closeHist(); return; }
   const mark = (h)=>{ if(!q) return esc(h); const i = h.toLowerCase().indexOf(q.toLowerCase());
     return i<0 ? esc(h) : esc(h.slice(0,i)) + "<b>"+esc(h.slice(i,i+q.length))+"</b>" + esc(h.slice(i+q.length)); };
-  box.innerHTML = list.map((h,i)=>`<li role="option" data-i="${i}"><span class="ic">↺</span><span class="t">${mark(h)}</span><button class="x" tabindex="-1" title="Remove from history">✕</button></li>`).join("");
+  box.innerHTML = list.map((x,i)=>`<li role="option" data-i="${i}" class="${x.kind}"><span class="ic">${x.kind==="suggest"?"⌕":"↺"}</span><span class="t">${mark(x.text)}</span>${x.kind==="past" && (state.searchHist||[]).includes(x.text) ? `<button class="x" tabindex="-1" title="Remove from history">✕</button>` : ""}</li>`).join("");
   box.classList.remove("hidden"); $("search").setAttribute("aria-expanded","true");
 }
 function closeHist(){ $("searchHist").classList.add("hidden"); $("search").setAttribute("aria-expanded","false"); histSel = -1; }
@@ -738,13 +864,18 @@ $("searchForm").addEventListener("submit", e=>{
   e.preventDefault();
   runSearch(histSel >= 0 ? histItems[histSel] : $("search").value);
 });
-$("search").addEventListener("input", ()=>{ const q = $("search").value; q.trim() ? renderHist(histMatches(q)) : closeHist(); });
+let suggestTimer = null;
+$("search").addEventListener("input", ()=>{
+  const q = $("search").value;
+  if(!q.trim()){ histReq++; closeHist(); return; }
+  clearTimeout(suggestTimer); suggestTimer = setTimeout(()=>showSuggestions(q), 90);
+});
 $("search").addEventListener("keydown", e=>{
   const open = !$("searchHist").classList.contains("hidden");
-  if(e.key==="ArrowDown"){ e.preventDefault(); if(!open) renderHist(histMatches($("search").value)); else moveHist(1); }
+  if(e.key==="ArrowDown"){ e.preventDefault(); if(!open) showSuggestions($("search").value, {google:false}); else moveHist(1); }
   else if(e.key==="ArrowUp" && open){ e.preventDefault(); moveHist(-1); }
   else if(e.key==="Escape" && open){ e.preventDefault(); e.stopPropagation(); closeHist(); }
-  else if((e.key==="Tab" || e.key==="ArrowRight") && open && histSel >= 0){ e.preventDefault(); $("search").value = histItems[histSel]; renderHist(histMatches(histItems[histSel])); }
+  else if((e.key==="Tab" || e.key==="ArrowRight") && open && histSel >= 0){ e.preventDefault(); $("search").value = histItems[histSel]; showSuggestions(histItems[histSel]); }
 });
 $("searchHist").addEventListener("mousedown", async e=>{
   e.preventDefault();                                     // keep the cursor in the search bar
@@ -752,22 +883,25 @@ $("searchHist").addEventListener("mousedown", async e=>{
   const h = histItems[+li.dataset.i];
   if(e.target.closest(".x")){
     state.searchHist = state.searchHist.filter(x=>x!==h); await save("searchHist");
-    renderHist(histMatches($("search").value)); return;
+    showSuggestions($("search").value); return;
   }
   runSearch(h);
 });
 $("search").addEventListener("blur", ()=> setTimeout(closeHist, 120));
+$("search").addEventListener("mousedown", ()=>{                       // click into an empty bar → your recent searches
+  if(!$("search").value.trim() && $("searchHist").classList.contains("hidden")) setTimeout(()=>showSuggestions("", {google:false}), 0);
+});
 function focusSearch(){ if(!document.querySelector(".overlay:not(.hidden)")){ window.focus(); $("search").focus({preventScroll:true}); } }
 // start typing anywhere → goes into the search bar
 document.addEventListener("keydown", e=>{
-  if(e.target.closest && e.target.closest("input,textarea,select")) return;
+  if(e.target.closest && e.target.closest("input,textarea,select,[contenteditable]")) return;
   if(document.querySelector(".overlay:not(.hidden)")) return;
   if(e.key.length===1 && !e.metaKey && !e.ctrlKey && !e.altKey) $("search").focus();
 });
 window.addEventListener("focus", ()=>{ if(window.scrollY < 30) focusSearch(); });
 // Paste anywhere (even before clicking) → goes into the search bar
 document.addEventListener("paste", e=>{
-  if(e.target.closest && e.target.closest("input,textarea,select")) return;
+  if(e.target.closest && e.target.closest("input,textarea,select,[contenteditable]")) return;
   if(document.querySelector(".overlay:not(.hidden)")) return;
   const text = (e.clipboardData || window.clipboardData).getData("text");
   if(!text) return;
@@ -786,6 +920,71 @@ async function checkForUpdate(){
     }
   }catch(e){}
 }
+
+// ===== Notes: separate entries, newest first =====
+function migrateNotes(){
+  if(!Array.isArray(state.noteList)) state.noteList = [];
+  if(state.notes && !state.noteList.length){                          // old single box → one note per line
+    const now = Date.now();
+    state.noteList = state.notes.split(/\n+/).map(s=>s.trim()).filter(Boolean)
+      .map((text,i)=>({id:Math.random().toString(36).slice(2), text, at: now - i}));
+    state.notes = ""; save("noteList"); save("notes");
+  }
+}
+const noteWhen = (ts)=>{
+  const d = new Date(ts), today = logical().date, k = ymd(d);
+  const day = k===ymd(today) ? "Today" : k===ymd(new Date(today.getTime()-864e5)) ? "Yesterday" : d.toLocaleDateString(undefined,{month:"short", day:"numeric"});
+  return `${day}, ${d.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"})}`;
+};
+function renderNotes(){
+  migrateNotes();
+  const list = $("noteList"), ae = document.activeElement;
+  if(ae && ae.classList && ae.classList.contains("nt")) return;       // you're typing in a note — don't redraw under your cursor
+  const notes = state.noteList;
+  $("notesCount").textContent = notes.length ? `${notes.length}` : "";
+  list.innerHTML = notes.length ? notes.map(n=>`<li class="note" data-id="${n.id}">
+      <div class="nt" contenteditable="plaintext-only" spellcheck="true">${esc(n.text)}</div>
+      <div class="meta">${noteWhen(n.edited || n.at)}${n.edited ? " · edited" : ""}</div>
+      <button class="x" title="Delete note">✕</button></li>`).join("")
+    : `<li class="note-empty">No notes yet. Jot down anything you don't want to forget.</li>`;
+}
+function fitNoteInput(){ const t = $("noteInput"); t.style.height = "auto"; t.style.height = Math.min(180, t.scrollHeight + 2) + "px"; }
+async function addNote(){
+  const text = $("noteInput").value.trim(); if(!text) return;
+  state.noteList = [{id:Math.random().toString(36).slice(2), text, at:Date.now()}, ...(state.noteList||[])];
+  $("noteInput").value = ""; fitNoteInput();
+  await save("noteList"); renderNotes();
+}
+$("noteForm").addEventListener("submit", e=>{ e.preventDefault(); addNote(); });
+$("noteInput").addEventListener("input", fitNoteInput);
+$("noteInput").addEventListener("keydown", e=>{ if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); addNote(); } });
+// edit in place: saves as you type; empty a note and click away to delete it
+let noteSaveTimer = null;
+$("noteList").addEventListener("focusin", e=>{ const li = e.target.closest(".note"); if(li) li.classList.add("editing"); });
+$("noteList").addEventListener("input", e=>{
+  const li = e.target.closest(".note"); if(!li) return;
+  const n = state.noteList.find(x=>x.id===li.dataset.id); if(!n) return;
+  n.text = e.target.innerText.replace(/\n$/,""); n.edited = Date.now();
+  clearTimeout(noteSaveTimer); noteSaveTimer = setTimeout(()=>save("noteList"), 350);
+});
+$("noteList").addEventListener("focusout", async e=>{
+  const li = e.target.closest(".note"); if(!li) return;
+  li.classList.remove("editing");
+  const n = state.noteList.find(x=>x.id===li.dataset.id);
+  if(n && !n.text.trim()) state.noteList = state.noteList.filter(x=>x!==n);
+  clearTimeout(noteSaveTimer); await save("noteList");
+  setTimeout(renderNotes, 0);
+});
+$("noteList").addEventListener("click", async e=>{
+  if(!e.target.closest(".x")) return;
+  const li = e.target.closest(".note"); const idx = state.noteList.findIndex(x=>x.id===li.dataset.id); if(idx<0) return;
+  const [gone] = state.noteList.splice(idx,1);
+  li.classList.add("leaving"); await save("noteList");
+  setTimeout(renderNotes, 250);
+  toast("Note deleted", esc(gone.text.length>60 ? gone.text.slice(0,60)+"…" : gone.text), async ()=>{
+    state.noteList.splice(Math.min(idx, state.noteList.length), 0, gone); await save("noteList"); renderNotes();
+  });
+});
 
 // ===== Esc closes things =====
 document.addEventListener("keydown", e=>{
@@ -824,6 +1023,7 @@ function applyBg(){
   document.body.classList.toggle("no-art", blank);
   try{ localStorage.setItem("lockin-bg", state.bg); }catch(e){}
   document.querySelectorAll("#bgSeg [data-bg]").forEach(b=>b.classList.toggle("on", b.dataset.bg===state.bg));
+  try{ $("verLabel").textContent = "Lock In v" + chrome.runtime.getManifest().version; }catch(e){}
   const hasArt = document.querySelectorAll(".art img").length > 0;
   $("bgNote").textContent = !hasArt && !blank ? "No art images added yet — see art/README.md" : "";
 }
@@ -851,16 +1051,23 @@ $("classRows").addEventListener("change", saveClasses);
 $("addClass").onclick = ()=>{ const r = classRow({name:"", level:"minor", keys:""}); $("classRows").appendChild(r); r.querySelector(".cn").focus(); };
 $("resetClasses").onclick = async ()=>{ state.classes = null; await save("classes"); applyClasses(); renderClassRows(); renderAll(); };
 
+function applySuggestToggle(){ document.querySelectorAll("#suggestSeg [data-g]").forEach(b=>b.classList.toggle("on", (b.dataset.g==="on") === (state.googleSuggest!==false))); }
+$("suggestSeg").addEventListener("click", async e=>{
+  const b = e.target.closest("[data-g]"); if(!b) return;
+  if(b.dataset.g==="on") askHostAccess();                       // Firefox: allow reaching Google's suggestion service
+  state.googleSuggest = b.dataset.g==="on"; await save("googleSuggest"); applySuggestToggle();
+});
 function updateHistCount(){ const n = (state.searchHist||[]).length; $("histCount").textContent = n ? `${n} saved` : "Empty"; }
 $("clearHist").onclick = async ()=>{ state.searchHist = []; await save("searchHist"); updateHistCount(); closeHist(); };
-function openSettings(){ updateHistCount(); applyBg(); renderClassRows(); $("todoUrl").value = state.todoUrl; $("tasksUrl").value = state.tasksUrl; $("icalUrls").value = state.icalUrls.join("\n"); $("settingsMsg").textContent=""; $("settings").classList.remove("hidden"); }
+function openSettings(){ updateHistCount(); applySuggestToggle(); applyBg(); renderClassRows(); $("todoUrl").value = state.todoUrl; $("tasksUrl").value = state.tasksUrl; $("icalUrls").value = state.icalUrls.join("\n"); $("settingsMsg").textContent=""; $("settings").classList.remove("hidden"); }
 $("settingsBtn").onclick = openSettings;
 $("closeSettings").onclick = $("closeSettingsX").onclick = ()=>$("settings").classList.add("hidden");
 $("copyScript").onclick = async ()=>{
   try{ await navigator.clipboard.writeText(GTASKS_SCRIPT); $("copyScript").textContent = "Copied ✓"; }
   catch(e){ $("copyScript").textContent = "Copy failed — it's in google-tasks-script.gs"; }
 };
-const HOSTS = ["https://calendar.google.com/*","https://script.google.com/*","https://script.googleusercontent.com/*"];
+const HOSTS = ["https://calendar.google.com/*","https://script.google.com/*","https://script.googleusercontent.com/*","https://suggestqueries.google.com/*"];
+// Firefox treats these as opt-in, so ask (inside the click, before any await). Chromium browsers grant them at install.
 function askHostAccess(){
   try{
     if(typeof browser!=="undefined" && browser.permissions) return browser.permissions.request({origins:HOSTS}).catch(()=>false);
@@ -902,15 +1109,19 @@ function skillStreak(s){
   return n;
 }
 function renderSkills(){
+  const ae = document.activeElement;
+  if(ae && ae.classList && ae.classList.contains("nt") && ae.closest("#skillList")) return;   // renaming — don't redraw under the cursor
   const {dk} = logical();
   const list = state.skills;
   $("skillList").innerHTML = list.length ? list.map(s=>{
     const on = (s.days||[]).includes(dk), streak = skillStreak(s), total = (s.days||[]).length;
-    return `<li data-id="${s.id}"><span class="t">${esc(s.text)}</span>
-      <span class="streak ${streak>=3?"hot":""}" title="${total} day${total===1?"":"s"} practiced in total">${streak ? `🔥 ${streak}-day streak` : total ? `${total} day${total===1?"":"s"} total` : ""}</span>
+    const meta = streak ? `🔥 ${streak}-day streak · ${total} day${total===1?"":"s"} total` : total ? `${total} day${total===1?"":"s"} practiced` : "Not practiced yet";
+    return `<li class="note skill" data-id="${s.id}">
+      <div class="sk"><div class="nt" contenteditable="plaintext-only" spellcheck="true" title="Click to rename">${esc(s.text)}</div>
+        <div class="meta ${streak>=3?"hot":""}">${meta}</div></div>
       <button class="prac ghost ${on?"on":""}">${on ? "✓ Practiced today" : "Practiced today?"}</button>
       <button class="x" title="Remove skill">✕</button></li>`;
-  }).join("") : `<li class="muted small">Add skills you want to get better at. Tick "Practiced today" whenever you work on one.</li>`;
+  }).join("") : `<li class="note-empty">Add skills you want to get better at. Tick "Practiced today" whenever you work on one.</li>`;
   const done = list.filter(s=>(s.days||[]).includes(dk)).length;
   $("skillCount").textContent = list.length ? `${done}/${list.length} today` : "";
 }
@@ -925,12 +1136,34 @@ $("skillList").addEventListener("click", async e=>{
   const s = state.skills.find(x=>x.id===li.dataset.id); if(!s) return;
   const {dk} = logical();
   if(e.target.matches(".prac")){ s.days = s.days||[]; s.days = s.days.includes(dk) ? s.days.filter(d=>d!==dk) : [...s.days, dk]; }
-  else if(e.target.matches(".x")){ state.skills = state.skills.filter(x=>x!==s); }
+  else if(e.target.closest(".x")){
+    const idx = state.skills.indexOf(s); state.skills = state.skills.filter(x=>x!==s);
+    li.classList.add("leaving"); await save("skills"); setTimeout(renderSkills, 250);
+    toast("Skill removed", esc(s.text), async ()=>{ state.skills.splice(Math.min(idx, state.skills.length), 0, s); await save("skills"); renderSkills(); });
+    return;
+  }
   else return;
   await save("skills"); renderSkills();
 });
+// rename a skill in place (saves as you type; erase it all to remove it)
+let skillSaveTimer = null;
+$("skillList").addEventListener("focusin", e=>{ const li = e.target.closest(".skill"); if(li && e.target.classList.contains("nt")) li.classList.add("editing"); });
+$("skillList").addEventListener("input", e=>{
+  const li = e.target.closest(".skill"); if(!li) return;
+  const s = state.skills.find(x=>x.id===li.dataset.id); if(!s) return;
+  s.text = e.target.innerText.replace(/\n/g," ").trim();
+  clearTimeout(skillSaveTimer); skillSaveTimer = setTimeout(()=>save("skills"), 350);
+});
+$("skillList").addEventListener("keydown", e=>{ if(e.key==="Enter" && e.target.classList.contains("nt")){ e.preventDefault(); e.target.blur(); } });
+$("skillList").addEventListener("focusout", async e=>{
+  const li = e.target.closest(".skill"); if(!li || !e.target.classList.contains("nt")) return;
+  li.classList.remove("editing");
+  const s = state.skills.find(x=>x.id===li.dataset.id);
+  if(s && !s.text) state.skills = state.skills.filter(x=>x!==s);
+  clearTimeout(skillSaveTimer); await save("skills"); setTimeout(renderSkills, 0);
+});
 
-function renderAll(){ renderNow(); renderSchedule(); renderTasks(); renderSkills(); renderUpcoming(); }
+function renderAll(){ renderNow(); renderSchedule(); renderTasks(); renderSkills(); renderUpcoming(); renderNotes(); }
 (async function(){
   await load();
   applyClasses(); applyBg();
@@ -941,8 +1174,8 @@ function renderAll(){ renderNow(); renderSchedule(); renderTasks(); renderSkills
   document.head.appendChild(f);
   checkForUpdate();
   applyAccent(); renderAll();
-  syncTodo(false); syncTasks(false); syncCalendar(false);
+  syncTodo(false); syncTasks(false); syncCalendar(false); syncDueItems();
   setInterval(()=>{ renderNow(); tickTimer(); }, 1000);
   setInterval(()=>{ renderSchedule(); if(!calUserMoved) renderUpcoming(); }, 60e3);   // calendar rolls to the new month on its own
-  setInterval(()=>{ syncTodo(false); syncTasks(false); syncCalendar(false); }, 3*60e3);
+  setInterval(()=>{ syncTodo(false); syncTasks(false); syncCalendar(false); syncDueItems(); }, 3*60e3);
 })();

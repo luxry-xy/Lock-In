@@ -1,17 +1,19 @@
 {
   "manifest_version": 3,
   "name": "Lock In — Daily Schedule",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "A calm new-tab study planner: big clock, search, your schedule, tasks and calendar.",
   "permissions": [
     "storage",
     "tabs",
-    "search"
+    "search",
+    "history"
   ],
   "host_permissions": [
     "https://calendar.google.com/*",
     "https://script.google.com/*",
-    "https://script.googleusercontent.com/*"
+    "https://script.googleusercontent.com/*",
+    "https://suggestqueries.google.com/*"
   ],
   "icons": {
     "16": "icon16.png",
