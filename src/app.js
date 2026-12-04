@@ -49,7 +49,7 @@ function setThemeVars(th){
 })();
 
 let state = { tasks:[], calDone:{}, arrival:{}, templates:{}, dayPlans:{}, sleepLog:[], accent:"#7c9cff", dim:45,
-              bg:"art", wall:"", wallDim:35, wallBlur:0, theme:{}, googleSuggest:true, hintsSeen:false, setupDone:false,
+              bg:"art", wall:"", wallDim:35, wallBw:false, theme:{}, googleSuggest:true, hintsSeen:false, setupDone:false,
               categories:null, homeOn:null, homeBase:960, homeDays:"weekdays", focusMin:25, notes:"", noteList:[], searchHist:[], dueItems:[], classes:null, skills:[], tasksUrl:"", gtasks:null, gtasksAt:0, gtasksError:"",
               todoUrl:"", todoCache:null, todoAt:0, todoError:"", todoDone:{},
               icalUrls:[], calCache:null, calFetchedAt:0, calError:"", recoHidden:{} };
@@ -801,7 +801,7 @@ async function setAccent(c){ state.accent=c; applyAccent(); await save("accent")
 $("swatches").addEventListener("click", e=>{ const c=e.target.dataset.c; if(c) setAccent(c); });
 $("customColor").addEventListener("input", e=>setAccent(e.target.value));
 // keep all open tabs in sync when you change color/tasks in one
-if(hasChrome && chrome.storage.onChanged) chrome.storage.onChanged.addListener(async (ch)=>{ await load(); applyClasses(); applyAccent(); applyTheme(); if(ch.bg||ch.wall||ch.wallDim||ch.wallBlur) applyBg(); renderAll(); });
+if(hasChrome && chrome.storage.onChanged) chrome.storage.onChanged.addListener(async (ch)=>{ await load(); applyClasses(); applyAccent(); applyTheme(); if(ch.bg||ch.wall||ch.wallDim||ch.wallBw) applyBg(); renderAll(); });
 
 // ===== Search bar (cursor is put here on every new tab) =====
 // Search history: what you've searched from this bar (kept only in this browser). Up to 5 matches show as you type.
@@ -1065,7 +1065,8 @@ function applyBg(){
   if(custom && wallShown!==state.wall){ wi.style.backgroundImage = `url("${state.wall}")`; wallShown = state.wall; }
   if(!custom){ wi.style.backgroundImage = ""; wallShown = ""; }
   w.style.setProperty("--wall-dim", (state.wallDim??35)/100);
-  const bl = +state.wallBlur||0; wi.style.filter = bl ? `blur(${bl}px)` : ""; wi.style.transform = bl ? `scale(${1+bl/120+0.02})` : "";
+  // Black & white: true grayscale by brightness, with a touch more contrast so shapes stay clear
+  wi.style.filter = state.wallBw ? "grayscale(1) contrast(1.12)" : ""; wi.style.transform = "";
   try{
     localStorage.setItem("lockin-bg", state.bg);
     if(custom){ if(localStorage.getItem("lockin-wall")!==state.wall) localStorage.setItem("lockin-wall", state.wall); }
@@ -1080,7 +1081,7 @@ function applyBg(){
   $("wallThumb").src = state.wall || "";
   $("wallRemove").style.display = state.wall ? "" : "none";
   $("wallDim").value = state.wallDim??35; $("wallDimV").textContent = (state.wallDim??35)+"%";
-  $("wallBlur").value = bl; $("wallBlurV").textContent = bl ? bl+"px" : "Off";
+  document.querySelectorAll("#bwSeg [data-bw]").forEach(b=>b.classList.toggle("on", (b.dataset.bw==="on") === !!state.wallBw));
 }
 async function setBg(v){ state.bg = v; await save("bg"); applyBg(); if(v==="custom" && !state.wall) $("wallFile").click(); }
 $("bgSeg").addEventListener("click", e=>{ const b = e.target.closest("[data-bg]"); if(b) setBg(b.dataset.bg); });
@@ -1090,7 +1091,8 @@ function loadWallpaper(file){
     if(!file || !/^image\//.test(file.type)) return rej(new Error("That isn't an image."));
     const url = URL.createObjectURL(file), img = new Image();
     img.onload = ()=>{
-      const max = 2560, k = Math.min(1, max/Math.max(img.width, img.height));
+      const iw = img.naturalWidth || 2560, ih = img.naturalHeight || 1440, max = 2560, k = Math.min(1, max/Math.max(iw, ih));
+      img.width = iw; img.height = ih;
       const c = document.createElement("canvas"); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
       let q = 0.86, out = c.toDataURL("image/jpeg", q);
@@ -1109,14 +1111,21 @@ $("wallFile").onchange = async e=>{
   catch(err){ $("bgNote").textContent = err.message; }
 };
 $("wallRemove").onclick = async ()=>{ state.wall = ""; state.bg = "blank"; await save("wall"); await save("bg"); applyBg(); };
-$("wallDim").oninput = e=>{ state.wallDim = +e.target.value; applyBg(); clearTimeout(wallSaveT); wallSaveT = setTimeout(()=>save("wallDim"), 300); };
-$("wallBlur").oninput = e=>{ state.wallBlur = +e.target.value; applyBg(); clearTimeout(wallSaveT); wallSaveT = setTimeout(()=>save("wallBlur"), 300); };
+$("wallDim").oninput = e=>{ state.wallDim = +e.target.value; applyBg(); };
+$("wallDim").onchange = e=>{ state.wallDim = +e.target.value; save("wallDim"); };
+$("bwSeg").addEventListener("click", async e=>{ const b = e.target.closest("[data-bw]"); if(!b) return; state.wallBw = b.dataset.bw==="on"; await save("wallBw"); applyBg(); });
 let wallSaveT;
-// scroll the mouse wheel over the Darken / Blur sliders to change them
-for(const id of ["wallDim","wallBlur"]) $(id).addEventListener("wheel", e=>{
+$("aiWall").addEventListener("click", async e=>{
+  const b = e.target.closest("[data-copy]"); if(!b) return;
+  const t = $(b.dataset.copy); t.select();
+  try{ await navigator.clipboard.writeText(t.value); }catch(_){ document.execCommand("copy"); }
+  const old = b.textContent; b.textContent = "Copied ✓"; setTimeout(()=>b.textContent = old, 1600);
+});
+// scroll the mouse wheel over the Darken slider to change them
+for(const id of ["wallDim"]) $(id).addEventListener("wheel", e=>{
   e.preventDefault(); const s = $(id), step = +s.step || 1;
   s.value = Math.max(+s.min, Math.min(+s.max, +s.value + (e.deltaY < 0 ? step : -step)));
-  s.dispatchEvent(new Event("input"));
+  s.dispatchEvent(new Event("input")); s.dispatchEvent(new Event("change"));
 }, {passive:false});
 
 // ===== Colors =====

@@ -38,7 +38,7 @@ Builds are ready for **Chrome, Brave, Edge, Opera / Opera GX and Firefox**. Arc,
 - **Notes.** A notes card under the schedule. Each note is its own entry, with Enter to add, click to edit, and ✕ to delete (with Undo).
 - **Skills to work on.** Its own card, one entry per skill, with a daily "Practiced today" check and streaks. Click a skill to rename it.
 - **Sleep log.** Tap "Sleeping now" to log bedtimes and see your average, earliest and latest.
-- **Your style.** Pick colors for the accent, text, secondary text, clock, background and cards. For the background, choose **Blank**, **Art** (faint white art around the clock; add your own, see `src/art/README.md`) or **My picture**, your own wallpaper behind the clock and search, with Darken and Blur sliders (drag or scroll over them). Your picture stays in your browser.
+- **Your style.** Pick colors for the accent, text, secondary text, clock, background and cards. For the background, choose **Blank**, **Art** (faint white art around the clock; add your own, see `src/art/README.md`) or **My picture**, your own wallpaper behind the clock and search, with a Darken slider and a Black & white option. Your picture stays in your browser. Settings also has copy-paste prompts for Claude and other AIs to make a wallpaper like the Art one.
 
 **Privacy.** Your tasks, notes, schedule and settings stay in your browser's local storage. There are no accounts and no tracking. Lock In only talks to Google for what you turn on:
 - It reads the calendar and Google Tasks links you add.

@@ -212,9 +212,59 @@
         <img id="wallThumb" class="wall-thumb" alt="">
       </div>
       <label class="small muted row-c">Darken <input type="range" id="wallDim" min="0" max="85" step="5" title="Scroll to change"> <span id="wallDimV"></span></label>
-      <label class="small muted row-c">Blur <input type="range" id="wallBlur" min="0" max="40" step="1" title="Scroll to change"> <span id="wallBlurV"></span></label>
+      <div class="row-c seg" id="bwSeg"><span class="small muted">Picture colors</span>
+        <button class="ghost mini" data-bw="off">Color</button>
+        <button class="ghost mini" data-bw="on">Black &amp; white</button></div>
     </div>
-    <input type="file" id="wallFile" accept="image/*" hidden>
+    <input type="file" id="wallFile" accept="image/*,.svg" hidden>
+    <details class="backup" id="aiWall">
+    <summary><b>Make a wallpaper like the Art one with AI</b> <span class="muted">— copy a prompt, paste it into an AI, then use the picture here</span></summary>
+    <p class="small"><b>Claude (the free plan works):</b> Claude draws it as an SVG image.</p>
+    <ol class="small steps">
+      <li>Click <b>Copy prompt</b> and paste it into a new chat at <b>claude.ai</b>.</li>
+      <li>When the wallpaper appears, <b>download</b> it (the download button on the file or artifact). If Claude only shows code, copy all of it into a plain text file and save it as <code>wallpaper.svg</code>.</li>
+      <li>In Lock In, under Background, click <b>My picture → Choose a picture…</b> and pick that file. Set <b>Darken</b> to 0% because the art is already faint.</li>
+      <li>Not quite right? Reply to Claude with what to change, like "make the koi bigger" or "add more petals to the chrysanthemum".</li>
+    </ol>
+    <textarea id="aiPromptClaude" rows="6" readonly>Make me a desktop wallpaper as one SVG file. Follow every rule below exactly and don&#x27;t ask me any questions.
+
+CANVAS
+- The &lt;svg&gt; tag must have width=&quot;2560&quot; height=&quot;1440&quot; viewBox=&quot;0 0 2560 1440&quot;.
+- Fill the whole canvas with a solid #0f1115 rectangle first.
+
+STYLE
+- Minimal, calm Japanese-garden line art. Use only white (#ffffff) on the dark background, nothing else.
+- Draw every subject as a soft white silhouette at 22% opacity, with fine white detail lines at 40% opacity and stroke-width 2 to 3 (scales, fin rays, petal veins).
+- Fade the edge of each subject softly into the background with a gradient or mask. Don&#x27;t add hard outlines.
+- No text, no borders, no frames, no other colors, no busy patterns.
+
+SUBJECTS AND PLACEMENT (pixels on the 2560x1440 canvas)
+1. Koi fish A: centered near x=420, y=330, about 560px long, swimming up and to the right, tilted about -28 degrees. It has a long flowing tail, two pectoral fins and visible scale lines.
+2. Koi fish B: centered near x=2150, y=1120, about 600px long, swimming toward the upper left. Point it the opposite way from koi A so the two fish face each other across the screen.
+3. Chrysanthemum: in the bottom-left corner, about 720px wide, with about a third of it cut off by the left and bottom edges. Draw many thin, layered, curling petals.
+4. Orchid: in the top-right corner, hanging down from the top edge, about 650px tall, partly cut off by the top and right edges. Draw one arching stem with 3 open blooms and 2 buds.
+5. Lily: on the right side below the orchid, near x=2350, y=900, about 520px tall. Draw 6 long, pointed, backward-curving petals with stamens sticking out.
+
+EMPTY CENTER
+- Leave the rectangle from x=700 to x=1860 and y=300 to y=1050 completely empty. A clock and a search bar go there.
+
+OUTPUT
+- Give me the complete SVG as a downloadable file or artifact, in one piece. Don&#x27;t explain it and don&#x27;t leave anything out.</textarea>
+    <div class="row-c" style="margin:6px 0 14px"><button class="ghost mini" data-copy="aiPromptClaude">Copy prompt</button></div>
+    <p class="small"><b>Image AIs (ChatGPT, Gemini, Copilot and others):</b> paste this, download the image it makes, then choose it under <b>My picture</b>.</p>
+    <textarea id="aiPromptOther" rows="6" readonly>Create a 16:9 desktop wallpaper at 2560x1440 pixels.
+
+- Background: solid near-black (#0f1115), filling the whole image.
+- Style: minimal Japanese-garden art in white only. Soft, faint white silhouettes with fine white line detail, low contrast, edges fading softly into the dark. No other colors.
+- Upper left: a koi fish swimming up and to the right, with a long flowing tail.
+- Lower right: a second koi fish swimming toward the upper left, facing the first one across the screen.
+- Bottom-left corner: a large chrysanthemum with many thin layered petals, partly cut off by the edges.
+- Top-right corner: an orchid on an arching stem hanging down from the top, partly cut off by the edges.
+- Right side, below the orchid: a lily with long, pointed, curved petals.
+- The middle of the image (about the center 45%) must stay completely empty and dark. A clock and a search bar go there.
+- No text, no watermark, no border, no frame.</textarea>
+    <div class="row-c" style="margin-top:6px"><button class="ghost mini" data-copy="aiPromptOther">Copy prompt</button></div>
+    </details>
 
     <h3>Got home at</h3>
     <div class="small muted">A slider in the toolbar for days you get home early or late. Everything in your schedule from your usual time on moves with it.</div>
