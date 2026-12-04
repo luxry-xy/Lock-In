@@ -92,7 +92,7 @@ function captureBox(){                                   // runs inside the page
     .hint{font-size:12px;color:#8b91a1;margin-top:6px}
     .ok{color:#5ee0a8}</style>
     <div class="bg"></div><div class="box"><div class="lbl">LOCK IN · QUICK ADD</div>
-    <input placeholder='e.g. "chem lab writeup 7-8" or "study for apush quiz"' autocomplete="off" spellcheck="false">
+    <input placeholder='e.g. "chem lab writeup 7-8" or "study for history quiz"' autocomplete="off" spellcheck="false">
     <div class="hint">Enter to add to today's tasks · Esc to close · add a time like 5-6 to put it on your schedule</div></div>`;
   document.documentElement.appendChild(host);
   const inp = root.querySelector("input"), hint = root.querySelector(".hint");
