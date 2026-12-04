@@ -40,7 +40,7 @@ function setThemeVars(th){
     if(bg==="blank") document.body.classList.add("no-art");
     const th = JSON.parse(localStorage.getItem("lockin-theme")||"{}"); setThemeVars(th);
     const w = bg==="custom" && localStorage.getItem("lockin-wall");
-    if(w){ $("wall").style.backgroundImage = `url("${w}")`; document.body.classList.add("has-wall"); }
+    if(w){ $("wallImg").style.backgroundImage = `url("${w}")`; document.body.classList.add("has-wall"); }
   }catch(e){}
   const c = $("clock"); c.dataset.t = txt;
   c.innerHTML = ClockFace.svg(txt) + `<span class="ampm">${now.getHours()<12?"AM":"PM"}</span>`;
@@ -1061,11 +1061,11 @@ function applyBg(){
   const blank = state.bg==="blank", custom = state.bg==="custom" && !!state.wall;
   document.body.classList.toggle("no-art", blank);
   document.body.classList.toggle("has-wall", custom);
-  const w = $("wall");
-  if(custom && wallShown!==state.wall){ w.style.backgroundImage = `url("${state.wall}")`; wallShown = state.wall; }
-  if(!custom){ w.style.backgroundImage = ""; wallShown = ""; }
+  const w = $("wall"), wi = $("wallImg");
+  if(custom && wallShown!==state.wall){ wi.style.backgroundImage = `url("${state.wall}")`; wallShown = state.wall; }
+  if(!custom){ wi.style.backgroundImage = ""; wallShown = ""; }
   w.style.setProperty("--wall-dim", (state.wallDim??35)/100);
-  const bl = +state.wallBlur||0; w.style.filter = bl ? `blur(${bl}px)` : ""; w.style.transform = bl ? "scale(1.06)" : "";
+  const bl = +state.wallBlur||0; wi.style.filter = bl ? `blur(${bl}px)` : ""; wi.style.transform = bl ? `scale(${1+bl/120+0.02})` : "";
   try{
     localStorage.setItem("lockin-bg", state.bg);
     if(custom){ if(localStorage.getItem("lockin-wall")!==state.wall) localStorage.setItem("lockin-wall", state.wall); }
@@ -1112,6 +1112,12 @@ $("wallRemove").onclick = async ()=>{ state.wall = ""; state.bg = "blank"; await
 $("wallDim").oninput = e=>{ state.wallDim = +e.target.value; applyBg(); clearTimeout(wallSaveT); wallSaveT = setTimeout(()=>save("wallDim"), 300); };
 $("wallBlur").oninput = e=>{ state.wallBlur = +e.target.value; applyBg(); clearTimeout(wallSaveT); wallSaveT = setTimeout(()=>save("wallBlur"), 300); };
 let wallSaveT;
+// scroll the mouse wheel over the Darken / Blur sliders to change them
+for(const id of ["wallDim","wallBlur"]) $(id).addEventListener("wheel", e=>{
+  e.preventDefault(); const s = $(id), step = +s.step || 1;
+  s.value = Math.max(+s.min, Math.min(+s.max, +s.value + (e.deltaY < 0 ? step : -step)));
+  s.dispatchEvent(new Event("input"));
+}, {passive:false});
 
 // ===== Colors =====
 function applyTheme(){

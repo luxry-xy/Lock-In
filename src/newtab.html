@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="idle boot">
-<div id="wall" aria-hidden="true"></div>
+<div id="wall" aria-hidden="true"><div id="wallImg"></div></div>
 <header class="hero">
   <div class="art" aria-hidden="true">
     <img class="mums"   src="art/mums.png"   alt="">
@@ -211,8 +211,8 @@
         <button id="wallRemove" class="ghost mini">Remove picture</button>
         <img id="wallThumb" class="wall-thumb" alt="">
       </div>
-      <label class="small muted row-c">Darken <input type="range" id="wallDim" min="0" max="85" step="5"> <span id="wallDimV"></span></label>
-      <label class="small muted row-c">Blur <input type="range" id="wallBlur" min="0" max="20" step="1"> <span id="wallBlurV"></span></label>
+      <label class="small muted row-c">Darken <input type="range" id="wallDim" min="0" max="85" step="5" title="Scroll to change"> <span id="wallDimV"></span></label>
+      <label class="small muted row-c">Blur <input type="range" id="wallBlur" min="0" max="40" step="1" title="Scroll to change"> <span id="wallBlurV"></span></label>
     </div>
     <input type="file" id="wallFile" accept="image/*" hidden>
 

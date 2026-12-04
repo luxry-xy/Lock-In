@@ -293,12 +293,14 @@ html.light input,html.light select,html.light textarea{color-scheme:light}
 html.light .clock{filter:none}
 
 /* Your own wallpaper */
-#wall{position:fixed;inset:0;z-index:-1;background-size:cover;background-position:center;display:none}
-#wall::after{content:"";position:absolute;inset:0;background:var(--bg);opacity:var(--wall-dim,.35)}
+/* wallpaper sits on the first screen only (behind the clock + search) and scrolls away with it */
+#wall{position:absolute;top:0;left:0;width:100%;height:100vh;z-index:-1;overflow:hidden;display:none;pointer-events:none}
+#wallImg{position:absolute;inset:0;background-size:cover;background-position:center}
+#wall::before{content:"";position:absolute;inset:0;background:var(--bg);opacity:var(--wall-dim,.35)}
+#wall::after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,transparent 72%,var(--bg))}
 body.has-wall{background:transparent}
 body.has-wall #wall{display:block}
 body.has-wall .art{display:none}
-body.has-wall .card{background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:blur(12px)}
 .wall-opts{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .wall-opts input[type=range]{width:160px}
 .wall-thumb{height:34px;border-radius:6px;border:1px solid var(--line);display:none}
