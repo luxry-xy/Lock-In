@@ -21,10 +21,27 @@ const fmt = (m)=>{ m=Math.round(m)%1440; let h=Math.floor(m/60), mi=m%60; const 
 const DAY_START = 240;      // your "day" runs 4:00 am → 4:00 am, so late nights still count as today
 const HOME_DEFAULT = 960;   // 4:00 pm
 
+// ===== theme colors (⚙︎ Settings → Colors) =====
+const THEME_DEFAULTS = {text:"#e8eaf0", muted:"#8b91a1", clock:"#f4f4f4", bg:"#0f1115", card:"#171a21"};
+const lum = (hex)=>{ const n=parseInt(String(hex).slice(1),16); return (0.299*(n>>16&255)+0.587*(n>>8&255)+0.114*(n&255))/255; };
+function setThemeVars(th){
+  const t = {...THEME_DEFAULTS, ...(th||{})}, root = document.documentElement, r = root.style;
+  for(const k of ["text","muted","clock","bg","card"]) r.setProperty("--"+k, t[k]);
+  if(th && Object.keys(th).length) r.setProperty("--line", `color-mix(in srgb, ${t.text} 11%, ${t.card})`); else r.removeProperty("--line");
+  r.background = t.bg;
+  root.classList.toggle("light", lum(t.bg) > 0.6);
+}
+
 // First frame: draw the clock and put the cursor in the search bar right away (before anything else loads)
 (function firstPaint(){
   const now = new Date(), txt = `${now.getHours()%12 || 12}:${pad(now.getMinutes())}`;
-  try{ if(localStorage.getItem("lockin-bg")==="blank") document.body.classList.add("no-art"); }catch(e){}   // no flash of art when it's off
+  try{                                                                   // no flash of the wrong colors/background
+    const bg = localStorage.getItem("lockin-bg");
+    if(bg==="blank") document.body.classList.add("no-art");
+    const th = JSON.parse(localStorage.getItem("lockin-theme")||"{}"); setThemeVars(th);
+    const w = bg==="custom" && localStorage.getItem("lockin-wall");
+    if(w){ $("wall").style.backgroundImage = `url("${w}")`; document.body.classList.add("has-wall"); }
+  }catch(e){}
   const c = $("clock"); c.dataset.t = txt;
   c.innerHTML = ClockFace.svg(txt) + `<span class="ampm">${now.getHours()<12?"AM":"PM"}</span>`;
   $("search").focus({preventScroll:true});
@@ -32,7 +49,8 @@ const HOME_DEFAULT = 960;   // 4:00 pm
 })();
 
 let state = { tasks:[], calDone:{}, arrival:{}, templates:{}, dayPlans:{}, sleepLog:[], accent:"#7c9cff", dim:45,
-              bg:"art", googleSuggest:true, hintsSeen:false, focusMin:25, notes:"", noteList:[], searchHist:[], dueItems:[], classes:null, skills:[], tasksUrl:"", gtasks:null, gtasksAt:0, gtasksError:"",
+              bg:"art", wall:"", wallDim:35, wallBlur:0, theme:{}, googleSuggest:true, hintsSeen:false, setupDone:false,
+              categories:null, homeOn:null, homeBase:960, homeDays:"weekdays", focusMin:25, notes:"", noteList:[], searchHist:[], dueItems:[], classes:null, skills:[], tasksUrl:"", gtasks:null, gtasksAt:0, gtasksError:"",
               todoUrl:"", todoCache:null, todoAt:0, todoError:"", todoDone:{},
               icalUrls:[], calCache:null, calFetchedAt:0, calError:"", recoHidden:{} };
 async function load(){ for(const k of Object.keys(state)){ const v = await store.get(k); if(v!=null) state[k]=v; } }
@@ -49,6 +67,9 @@ function logical(ts){
 const isSchoolDay = (dow)=> dow>=1 && dow<=5;
 // convert a clock time to "minutes in my day" (after-midnight times land after 24:00)
 const dayMin = (m)=> m < DAY_START ? m+1440 : m;
+// "Got home at" (optional — off unless turned on in Settings)
+const homeActive = (dow)=> !!state.homeOn && (state.homeDays==="all" || isSchoolDay(dow));
+const homeBase = ()=> dayMin(state.homeBase ?? HOME_DEFAULT);
 
 // ===== one-time hints: the gray "how to" text only shows the first time someone opens Lock In =====
 let showHints = true;                                     // set once saved state loads (see boot)
@@ -65,9 +86,9 @@ function todaysBlocks(){
     if(e<=s) e+=1440;
     return {s, e, what:b.what, subj:b.subj, kind:KIND(b.subj)};
   });
-  if(isSchoolDay(dow)){
-    const delta = (state.arrival[dk] ?? HOME_DEFAULT) - HOME_DEFAULT;
-    blocks.forEach(b=>{ if(b.s>=HOME_DEFAULT){ b.s+=delta; b.e+=delta; } });
+  if(homeActive(dow)){
+    const base = homeBase(), delta = (state.arrival[dk] ?? base) - base;
+    blocks.forEach(b=>{ if(b.s>=base){ b.s+=delta; b.e+=delta; } });
   }
   // Timed tasks take over their slot; overlapping blocks get trimmed around them.
   const timed = state.tasks.filter(t=>t.date===dk && t.from!=null).map(t=>({s:t.from, e:t.to, what:t.text, subj:t.subject, kind:"task", task:t}));
@@ -84,14 +105,14 @@ function todaysBlocks(){
   const order = bigClassOrder(); let bi = 0;
   blocks.forEach(b=>{ if(b.subj==="Big class"){ const s = order[bi++ % order.length]; b.subj = s; b.what = `${b.what}: ${s}`; } });
   blocks = blocks.filter(b=>b.e-b.s>=5);
-  // Tasks without a time go into the next block that fits: same class first, then Homework/Flex, then any study block
+  // Tasks without a time go into the next block that fits: same class first, then your study block types, then any non-break block
   const nowM = logical().mins;
   const open = state.tasks.filter(t=>!t.done && t.from==null && (t.date===dk || t.date<dk));
   const fits = (b)=> b.e > nowM;
   for(const t of open){
     const b = blocks.find(b=>fits(b) && b.subj===t.subject)
-           || blocks.find(b=>fits(b) && ["Homework","Flex"].includes(b.subj))
-           || blocks.find(b=>fits(b) && !["Free","Break","Reset","Shutdown"].includes(b.subj));
+           || blocks.find(b=>fits(b) && ((catOf(b.subj)||{}).kind==="study" || ["Homework","Flex"].includes(b.subj)))
+           || blocks.find(b=>fits(b) && !["rest","free","task"].includes(b.kind));
     if(b) (b.queue = b.queue || []).push(t);
   }
   blocks = blocks.concat(timed);
@@ -219,11 +240,11 @@ function renderSchedule(){
       <div class="muted small">Build your day: study blocks, practice, breaks, whatever works for you.</div>
       <button class="primary mini" id="startAdding">+ Add your first block</button></li>`;
   const sa = $("startAdding"); if(sa) sa.onclick = ()=>{ openEditor(); if(!document.querySelector("#editRows .edit-row")) $("addRow").click(); };
-  // Home-at slider only on school days
+  // "Got home at" slider — only if it's turned on (Settings) and it's one of its days
   const {dow} = logical();
-  $("homeWrap").style.visibility = isSchoolDay(dow) ? "visible" : "hidden";
-  const a = state.arrival[dk] ?? HOME_DEFAULT;
-  $("homeSlider").value = a; $("homeLabel").textContent = fmt(a).replace("pm","");
+  $("homeWrap").style.display = homeActive(dow) ? "" : "none";
+  const a = state.arrival[dk] ?? homeBase();
+  $("homeSlider").value = a; $("homeLabel").textContent = fmt(a);
 }
 
 function renderNow(){
@@ -255,13 +276,21 @@ function renderNow(){
 }
 
 // ===== schedule editor =====
-const subjOptions = (sel)=> blockTypes().map(s=>`<option ${s===sel?"selected":""}>${s}</option>`).join("");
+// Dropdown = your classes + your block types + Other (anything older you saved still shows so it isn't lost)
+function subjOptions(sel){
+  const L = blockTypes();
+  if(sel && !L.includes(sel)) L.splice(L.length-1, 0, sel);
+  return L.map(s=>`<option ${s===sel?"selected":""}>${esc(s)}</option>`).join("") + `<option value="__edit">✎ Edit this list…</option>`;
+}
+function refreshEditorSelects(){ document.querySelectorAll("#editRows .ej").forEach(sel=>{ const v = sel.dataset.prev || sel.value; sel.innerHTML = subjOptions(v); sel.dataset.prev = sel.value; }); }
 function editRow(b){
   const div = document.createElement("div"); div.className="edit-row";
   div.innerHTML = `<input type="time" class="es" value="${b.s}"><input type="time" class="ee" value="${b.e}">
     <div class="stack"><input class="ew" value="${esc(b.what)}" placeholder="What"><select class="ej">${subjOptions(b.subj)}</select></div>
     <button class="del" title="Remove">✕</button>`;
   div.querySelector(".del").onclick = ()=>div.remove();
+  const sel = div.querySelector(".ej"); sel.dataset.prev = sel.value;
+  sel.onchange = ()=>{ if(sel.value==="__edit"){ sel.value = sel.dataset.prev; openSettings("catsSec"); } else sel.dataset.prev = sel.value; };
   return div;
 }
 function openEditor(){
@@ -270,7 +299,7 @@ function openEditor(){
   baseBlocks(dk, dow).forEach(b=>rows.appendChild(editRow(b)));
   const wd = date.toLocaleDateString(undefined,{weekday:"long"});
   $("saveWeekly").textContent = `Save for every ${wd}`;
-  $("editNote").textContent = (isSchoolDay(dow) ? "Times are for getting home at 4:00 — the Home-at slider shifts everything from 4:00 on. " : "")
+  $("editNote").textContent = (homeActive(dow) ? `Times are for getting home at ${fmt(homeBase())} — the Got-home-at slider moves everything from then on. ` : "")
     + "Timed tasks (from the task box) go on top of these automatically." + (state.dayPlans[dk] ? " (Today has its own custom plan.)" : "");
   $("saveAll").textContent = "Save for all days";
   $("schedule").classList.add("hidden"); $("editor").classList.remove("hidden"); $("editBtn").classList.add("hidden");
@@ -286,7 +315,7 @@ $("editBtn").onclick = openEditor;
 $("cancelEdit").onclick = closeEditor;
 $("addRow").onclick = ()=>{
   const rows = [...document.querySelectorAll("#editRows .edit-row")];
-  const last = rows.length ? rows[rows.length-1].querySelector(".ee").value : "16:00";
+  const last = rows.length ? rows[rows.length-1].querySelector(".ee").value : minToHHMM(homeActive(logical().dow) ? homeBase() : HOME_DEFAULT);
   const end = minToHHMM(hhmmToMin(last)+30);
   $("editRows").appendChild(editRow({s:last, e:end, what:"", subj:"Other"}));
 };
@@ -308,18 +337,18 @@ $("saveAll").onclick = async ()=>{
 };
 $("resetDay").onclick = async ()=>{ const {dk,dow}=logical(); delete state.dayPlans[dk]; delete state.templates[dow]; await save("templates"); await save("dayPlans"); closeEditor(); };
 
-// ===== Home-at slider (4:00 – 6:30) =====
+// ===== "Got home at" slider — any time of day (4:00am → 3:55am, the same 24 hours as your day) =====
 async function setArrival(v){
-  v = Math.max(960, Math.min(1110, v));
+  v = Math.max(240, Math.min(1675, v));
   const {dk} = logical();
-  if(v===HOME_DEFAULT) delete state.arrival[dk]; else state.arrival[dk]=v;
+  if(v===homeBase()) delete state.arrival[dk]; else state.arrival[dk]=v;
   await save("arrival"); renderSchedule(); renderNow();
 }
 $("homeSlider").addEventListener("input", e=>setArrival(+e.target.value));
 $("homeWrap").addEventListener("wheel", e=>{
   e.preventDefault();
   const {dk} = logical();
-  setArrival((state.arrival[dk] ?? HOME_DEFAULT) + (e.deltaY>0 ? -5 : 5));
+  setArrival((state.arrival[dk] ?? homeBase()) + (e.deltaY>0 ? -5 : 5));
 }, {passive:false});
 
 // ===== tasks =====
@@ -772,7 +801,7 @@ async function setAccent(c){ state.accent=c; applyAccent(); await save("accent")
 $("swatches").addEventListener("click", e=>{ const c=e.target.dataset.c; if(c) setAccent(c); });
 $("customColor").addEventListener("input", e=>setAccent(e.target.value));
 // keep all open tabs in sync when you change color/tasks in one
-if(hasChrome && chrome.storage.onChanged) chrome.storage.onChanged.addListener(async ()=>{ await load(); applyClasses(); applyAccent(); applyBg(); renderAll(); });
+if(hasChrome && chrome.storage.onChanged) chrome.storage.onChanged.addListener(async (ch)=>{ await load(); applyClasses(); applyAccent(); applyTheme(); if(ch.bg||ch.wall||ch.wallDim||ch.wallBlur) applyBg(); renderAll(); });
 
 // ===== Search bar (cursor is put here on every new tab) =====
 // Search history: what you've searched from this bar (kept only in this browser). Up to 5 matches show as you type.
@@ -997,7 +1026,7 @@ $("noteList").addEventListener("click", async e=>{
 // ===== Esc closes things =====
 document.addEventListener("keydown", e=>{
   if(e.key!=="Escape") return;
-  document.querySelectorAll(".overlay").forEach(o=>{ if(o.id!=="lockOverlay") o.classList.add("hidden"); });
+  document.querySelectorAll(".overlay").forEach(o=>{ if(o.id!=="lockOverlay" && o.id!=="setup") o.classList.add("hidden"); });
   if(!$("lockOverlay").classList.contains("hidden")) closeLock();
 });
 
@@ -1027,19 +1056,100 @@ function dim(){}
 
 // ===== settings =====
 // ===== Background: Art / Blank =====
+let wallShown = "";
 function applyBg(){
-  const blank = state.bg==="blank";
+  const blank = state.bg==="blank", custom = state.bg==="custom" && !!state.wall;
   document.body.classList.toggle("no-art", blank);
-  try{ localStorage.setItem("lockin-bg", state.bg); }catch(e){}
+  document.body.classList.toggle("has-wall", custom);
+  const w = $("wall");
+  if(custom && wallShown!==state.wall){ w.style.backgroundImage = `url("${state.wall}")`; wallShown = state.wall; }
+  if(!custom){ w.style.backgroundImage = ""; wallShown = ""; }
+  w.style.setProperty("--wall-dim", (state.wallDim??35)/100);
+  const bl = +state.wallBlur||0; w.style.filter = bl ? `blur(${bl}px)` : ""; w.style.transform = bl ? "scale(1.06)" : "";
+  try{
+    localStorage.setItem("lockin-bg", state.bg);
+    if(custom){ if(localStorage.getItem("lockin-wall")!==state.wall) localStorage.setItem("lockin-wall", state.wall); }
+    else localStorage.removeItem("lockin-wall");
+  }catch(e){ try{ localStorage.removeItem("lockin-wall"); }catch(_){} }       // too big to cache — it still loads, just a moment later
   document.querySelectorAll("#bgSeg [data-bg]").forEach(b=>b.classList.toggle("on", b.dataset.bg===state.bg));
   try{ $("verLabel").textContent = "Lock In v" + chrome.runtime.getManifest().version; }catch(e){}
   const hasArt = document.querySelectorAll(".art img").length > 0;
-  $("bgNote").textContent = !hasArt && !blank ? "No art images added yet — see art/README.md" : "";
+  $("bgNote").textContent = state.bg==="art" && !hasArt ? "No art images added yet — see art/README.md"
+                          : state.bg==="custom" && !state.wall ? "Choose a picture below" : "";
+  $("wallOpts").style.display = state.bg==="custom" ? "" : "none";
+  $("wallThumb").src = state.wall || "";
+  $("wallRemove").style.display = state.wall ? "" : "none";
+  $("wallDim").value = state.wallDim??35; $("wallDimV").textContent = (state.wallDim??35)+"%";
+  $("wallBlur").value = bl; $("wallBlurV").textContent = bl ? bl+"px" : "Off";
 }
-$("bgSeg").addEventListener("click", async e=>{ const b = e.target.closest("[data-bg]"); if(!b) return; state.bg = b.dataset.bg; await save("bg"); applyBg(); });
+async function setBg(v){ state.bg = v; await save("bg"); applyBg(); if(v==="custom" && !state.wall) $("wallFile").click(); }
+$("bgSeg").addEventListener("click", e=>{ const b = e.target.closest("[data-bg]"); if(b) setBg(b.dataset.bg); });
+// Your own picture: shrunk to screen size and kept only in this browser
+function loadWallpaper(file){
+  return new Promise((res, rej)=>{
+    if(!file || !/^image\//.test(file.type)) return rej(new Error("That isn't an image."));
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = ()=>{
+      const max = 2560, k = Math.min(1, max/Math.max(img.width, img.height));
+      const c = document.createElement("canvas"); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      let q = 0.86, out = c.toDataURL("image/jpeg", q);
+      while(out.length > 3.5e6 && q > 0.4){ q -= 0.12; out = c.toDataURL("image/jpeg", q); }
+      res(out);
+    };
+    img.onerror = ()=>{ URL.revokeObjectURL(url); rej(new Error("Couldn't open that picture.")); };
+    img.src = url;
+  });
+}
+$("wallPick").onclick = ()=>$("wallFile").click();
+$("wallFile").onchange = async e=>{
+  const f = e.target.files[0]; e.target.value = "";
+  if(!f) return;
+  try{ state.wall = await loadWallpaper(f); state.bg = "custom"; await save("wall"); await save("bg"); applyBg(); if(tourOpen()) renderTour(); }
+  catch(err){ $("bgNote").textContent = err.message; }
+};
+$("wallRemove").onclick = async ()=>{ state.wall = ""; state.bg = "blank"; await save("wall"); await save("bg"); applyBg(); };
+$("wallDim").oninput = e=>{ state.wallDim = +e.target.value; applyBg(); clearTimeout(wallSaveT); wallSaveT = setTimeout(()=>save("wallDim"), 300); };
+$("wallBlur").oninput = e=>{ state.wallBlur = +e.target.value; applyBg(); clearTimeout(wallSaveT); wallSaveT = setTimeout(()=>save("wallBlur"), 300); };
+let wallSaveT;
+
+// ===== Colors =====
+function applyTheme(){
+  setThemeVars(state.theme);
+  const t = {...THEME_DEFAULTS, ...(state.theme||{})};
+  document.querySelectorAll("#themeGrid [data-t]").forEach(i=>{ i.value = t[i.dataset.t]; });
+  try{ localStorage.setItem("lockin-theme", JSON.stringify(state.theme||{})); }catch(e){}
+}
+let themeSaveT;
+$("themeGrid").addEventListener("input", e=>{
+  const k = e.target.dataset.t; if(!k) return;
+  state.theme = {...(state.theme||{}), [k]: e.target.value}; applyTheme();
+  clearTimeout(themeSaveT); themeSaveT = setTimeout(()=>save("theme"), 300);
+});
+$("resetTheme").onclick = async ()=>{ state.theme = {}; await save("theme"); applyTheme(); };
+
+// ===== Got home at (settings) =====
+function applyHomeSettings(){
+  document.querySelectorAll("#homeSeg [data-h]").forEach(b=>b.classList.toggle("on", (b.dataset.h==="on") === !!state.homeOn));
+  document.querySelectorAll("#homeDaysSeg [data-d]").forEach(b=>b.classList.toggle("on", b.dataset.d===(state.homeDays||"weekdays")));
+  $("homeOpts").style.display = state.homeOn ? "" : "none";
+  $("homeBase").value = minToHHMM(state.homeBase ?? HOME_DEFAULT);
+}
+async function setHomeOn(on){ state.homeOn = on; await save("homeOn"); applyHomeSettings(); renderSchedule(); renderNow(); }
+$("homeSeg").addEventListener("click", e=>{ const b = e.target.closest("[data-h]"); if(b) setHomeOn(b.dataset.h==="on"); });
+$("homeDaysSeg").addEventListener("click", async e=>{ const b = e.target.closest("[data-d]"); if(!b) return; state.homeDays = b.dataset.d; await save("homeDays"); applyHomeSettings(); renderSchedule(); renderNow(); });
+$("homeBase").addEventListener("change", async e=>{
+  if(!e.target.value) return;
+  state.homeBase = hhmmToMin(e.target.value); state.arrival = {}; await save("homeBase"); await save("arrival");
+  renderSchedule(); renderNow();
+});
 
 // ===== classes =====
-function applyClasses(){ CLASSES = (state.classes && state.classes.length) ? state.classes : DEFAULT_CLASSES.map(c=>({...c})); refreshSubjects(); }
+function applyClasses(){
+  CLASSES = Array.isArray(state.classes) ? state.classes : DEFAULT_CLASSES.map(c=>({...c}));
+  CATEGORIES = Array.isArray(state.categories) ? state.categories : [];
+  refreshSubjects(); refreshEditorSelects();
+}
 function classRow(c){
   const d = document.createElement("div"); d.className = "class-row";
   d.innerHTML = `<input class="cn" value="${esc(c.name)}" placeholder="Class name">
@@ -1058,7 +1168,23 @@ async function saveClasses(){
 }
 $("classRows").addEventListener("change", saveClasses);
 $("addClass").onclick = ()=>{ const r = classRow({name:"", level:"minor", keys:""}); $("classRows").appendChild(r); r.querySelector(".cn").focus(); };
-$("resetClasses").onclick = async ()=>{ state.classes = null; await save("classes"); applyClasses(); renderClassRows(); renderAll(); };
+// Block types (your own entries for the schedule dropdown)
+function catRow(c){
+  const d = document.createElement("div"); d.className = "cat-row";
+  d.innerHTML = `<input class="cn" value="${esc(c.name)}" placeholder="e.g. Practice">
+    <select class="ck">${Object.entries(CAT_KINDS).map(([k,v])=>`<option value="${k}" ${k===c.kind?"selected":""}>${v}</option>`).join("")}</select>
+    <button class="del" title="Remove">✕</button>`;
+  d.querySelector(".del").onclick = ()=>{ d.remove(); saveCats(); };
+  return d;
+}
+function renderCatRows(){ const box=$("catRows"); box.innerHTML=""; CATEGORIES.forEach(c=>box.appendChild(catRow(c))); }
+async function saveCats(){
+  state.categories = [...document.querySelectorAll("#catRows .cat-row")].map(r=>({ name:r.querySelector(".cn").value.trim(), kind:r.querySelector(".ck").value })).filter(c=>c.name);
+  await save("categories"); applyClasses(); renderAll();
+}
+$("catRows").addEventListener("change", saveCats);
+$("addCat").onclick = ()=>{ const r = catRow({name:"", kind:"study"}); $("catRows").appendChild(r); r.querySelector(".cn").focus(); };
+$("rerunTour").onclick = ()=>{ $("settings").classList.add("hidden"); openTour(); };
 
 function applySuggestToggle(){ document.querySelectorAll("#suggestSeg [data-g]").forEach(b=>b.classList.toggle("on", (b.dataset.g==="on") === (state.googleSuggest!==false))); }
 $("suggestSeg").addEventListener("click", async e=>{
@@ -1068,8 +1194,9 @@ $("suggestSeg").addEventListener("click", async e=>{
 });
 function updateHistCount(){ const n = (state.searchHist||[]).length; $("histCount").textContent = n ? `${n} saved` : "Empty"; }
 $("clearHist").onclick = async ()=>{ state.searchHist = []; await save("searchHist"); updateHistCount(); closeHist(); };
-function openSettings(){ updateHistCount(); applySuggestToggle(); applyBg(); renderClassRows(); $("todoUrl").value = state.todoUrl; $("tasksUrl").value = state.tasksUrl; $("icalUrls").value = state.icalUrls.join("\n"); $("settingsMsg").textContent=""; $("settings").classList.remove("hidden"); }
-$("settingsBtn").onclick = openSettings;
+function openSettings(section){ updateHistCount(); applySuggestToggle(); applyBg(); applyTheme(); applyHomeSettings(); renderClassRows(); renderCatRows(); $("todoUrl").value = state.todoUrl; $("tasksUrl").value = state.tasksUrl; $("icalUrls").value = state.icalUrls.join("\n"); $("settingsMsg").textContent=""; $("settings").classList.remove("hidden");
+  if(typeof section==="string" && $(section)) requestAnimationFrame(()=>$(section).scrollIntoView({block:"start"})); }
+$("settingsBtn").onclick = ()=>openSettings();
 $("closeSettings").onclick = $("closeSettingsX").onclick = ()=>$("settings").classList.add("hidden");
 $("copyScript").onclick = async ()=>{
   try{ await navigator.clipboard.writeText(GTASKS_SCRIPT); $("copyScript").textContent = "Copied ✓"; }
@@ -1172,11 +1299,139 @@ $("skillList").addEventListener("focusout", async e=>{
   clearTimeout(skillSaveTimer); await save("skills"); setTimeout(renderSkills, 0);
 });
 
+
+// ===== Existing installs (from before the setup tour): keep everything working, no tour =====
+function migrateOldInstall(){
+  if(state.setupDone) return;
+  const used = Object.values(state.templates||{}).concat(Object.values(state.dayPlans||{})).flat();
+  const old = used.length || state.classes || state.tasks.length || state.sleepLog.length || state.todoUrl || state.tasksUrl
+           || (state.searchHist||[]).length || Object.keys(state.arrival||{}).length;
+  if(!old) return;
+  state.setupDone = true; save("setupDone");
+  if(state.homeOn==null){ state.homeOn = true; save("homeOn"); }               // they already had the slider
+  if(!Array.isArray(state.categories)){
+    const classNames = new Set((Array.isArray(state.classes) ? state.classes : DEFAULT_CLASSES).map(c=>c.name));
+    const kindOf = (n)=> /free/i.test(n) ? "free" : /break|reset|shutdown|dinner|sleep/i.test(n) ? "rest" : "study";
+    const seen = new Set(); state.categories = [];
+    for(const b of used){ const n = b.subj; if(!n || n==="Other" || n==="Big class" || classNames.has(n) || seen.has(n)) continue; seen.add(n); state.categories.push({name:n, kind:kindOf(n)}); }
+    save("categories");
+  }
+}
+
+// ===== Setup tour: first time someone opens Lock In (or Settings → Run the setup tour again) =====
+let tour = null;
+const tourOpen = ()=> !$("setup").classList.contains("hidden");
+const TOUR_STEPS = ["welcome","classes","blocks","home","look","done"];
+function openTour(){
+  tour = { step:0, classes: CLASSES.map(c=>({...c})), cats: CATEGORIES.map(c=>({...c})) };
+  if(!Array.isArray(state.classes) && !state.setupDone) tour.classes = [];   // brand-new: start from nothing
+  renderTour(); $("setup").classList.remove("hidden");
+  setTimeout(()=>$("tourNext").focus(), 50);
+}
+function tourList(kind){
+  const items = kind==="classes" ? tour.classes : tour.cats;
+  const opts = kind==="classes" ? LEVELS : CAT_KINDS;
+  const key = kind==="classes" ? "level" : "kind";
+  if(!items.length) return `<div class="empty">${kind==="classes" ? "No classes yet. Tap one above or type your own." : "Nothing yet. Tap one above or type your own. Skip it if you only want classes."}</div>`;
+  return items.map((c,i)=>`<div class="tour-row" data-i="${i}">
+      <input class="tn" value="${esc(c.name)}">
+      <select class="tk">${Object.entries(opts).map(([k,v])=>`<option value="${k}" ${k===c[key]?"selected":""}>${v}</option>`).join("")}</select>
+      <button class="del" title="Remove">✕</button></div>`).join("");
+}
+function tourChips(kind){
+  const have = new Set((kind==="classes" ? tour.classes : tour.cats).map(c=>c.name.toLowerCase()));
+  const list = (kind==="classes" ? CLASS_SUGGEST : CAT_SUGGEST).filter(c=>!have.has(c.name.toLowerCase()));
+  return list.length ? `<div class="chips">${list.map(c=>`<button class="ghost" data-add="${esc(c.name)}">+ ${esc(c.name)}</button>`).join("")}</div>` : "";
+}
+function renderTour(){
+  const step = TOUR_STEPS[tour.step], b = $("tourBody");
+  $("tourDots").innerHTML = TOUR_STEPS.map((_,i)=>`<i class="${i<=tour.step?"on":""}"></i>`).join("");
+  $("tourBack").style.visibility = tour.step>0 && step!=="done" ? "visible" : "hidden";
+  $("tourSkip").style.visibility = step==="done" ? "hidden" : "visible";
+  $("tourNext").textContent = step==="welcome" ? "Let's go" : step==="done" ? "Start adding!" : "Next";
+  if(step==="welcome") b.innerHTML = `<h2>Welcome to Lock In</h2>
+    <p>Quick setup, about a minute. You'll add your classes, the kinds of blocks you use in your day, and pick a look.</p>
+    <p>You can change all of it later in ⚙︎ Settings.</p>`;
+  if(step==="classes") b.innerHTML = `<h2>What classes are you taking?</h2>
+    <p><b>Big</b> classes get your deep study time. <b>Medium</b> ones get regular work, <b>Minor</b> ones just get done, and <b>Club</b> is for activities.</p>
+    ${tourChips("classes")}<div class="tour-rows">${tourList("classes")}</div>
+    <form class="row-c tour-add" data-kind="classes"><input placeholder="Add your own class" style="flex:1"><button class="ghost mini">Add</button></form>`;
+  if(step==="blocks") b.innerHTML = `<h2>What else goes in your day?</h2>
+    <p>These show up in your schedule's dropdown next to your classes. Pick only what you use. <b>Study</b> blocks get your to-dos slotted in; <b>Break</b> and <b>Free time</b> stay free.</p>
+    ${tourChips("cats")}<div class="tour-rows">${tourList("cats")}</div>
+    <form class="row-c tour-add" data-kind="cats"><input placeholder="Add your own, like Robotics or Piano" style="flex:1"><button class="ghost mini">Add</button></form>`;
+  if(step==="home") b.innerHTML = `<h2>Do you get home at different times?</h2>
+    <p>Turn on <b>Got home at</b> for a slider that moves your schedule when you get home early or late. Leave it off if your days start the same way.</p>
+    <div class="big-choice" style="grid-template-columns:1fr 1fr">
+      <button class="ghost ${state.homeOn?"on":""}" data-home="on">On</button>
+      <button class="ghost ${!state.homeOn?"on":""}" data-home="off">Off</button></div>
+    ${state.homeOn ? `<div class="row-c wrap"><label class="small muted row-c">I usually get home at <input type="time" id="tourHomeBase" value="${minToHHMM(state.homeBase??HOME_DEFAULT)}"></label>
+      <span class="row-c seg"><button class="ghost mini ${state.homeDays!=="all"?"on":""}" data-days="weekdays">Weekdays</button><button class="ghost mini ${state.homeDays==="all"?"on":""}" data-days="all">Every day</button></span></div>` : ""}`;
+  if(step==="look") b.innerHTML = `<h2>Make it yours</h2>
+    <p>Pick a background and an accent color. Text, card and clock colors are in ⚙︎ Settings → Colors.</p>
+    <div class="big-choice">
+      <button class="ghost ${state.bg==="blank"?"on":""}" data-tbg="blank">Blank</button>
+      <button class="ghost ${state.bg==="art"?"on":""}" data-tbg="art">Art</button>
+      <button class="ghost ${state.bg==="custom"?"on":""}" data-tbg="custom">${state.wall ? "My picture ✓" : "My picture…"}</button></div>
+    <div class="row-c wrap"><div class="swatches" id="tourSwatches">${PRESETS.map(c=>`<button style="background:${c}" class="${state.accent===c?"on":""}" data-c="${c}"></button>`).join("")}</div></div>`;
+  if(step==="done") b.innerHTML = `<h2>You're set!</h2>
+    <p>Next, build your schedule: add blocks with a time, a name, and one of your classes or block types.</p>
+    <p class="small">Tip: scroll down on any new tab to see your schedule, tasks and calendar. The ⚙︎ button has everything else.</p>`;
+}
+function tourReadRows(){
+  const step = TOUR_STEPS[tour.step]; if(step!=="classes" && step!=="blocks") return;
+  const items = step==="classes" ? tour.classes : tour.cats, key = step==="classes" ? "level" : "kind";
+  document.querySelectorAll("#tourBody .tour-row").forEach(r=>{ const it = items[+r.dataset.i]; if(!it) return; it.name = r.querySelector(".tn").value.trim(); it[key] = r.querySelector(".tk").value; });
+}
+function tourAdd(kind, name, extra){
+  name = String(name||"").trim(); if(!name) return;
+  tourReadRows();
+  const list = kind==="classes" ? tour.classes : tour.cats;
+  if(list.some(c=>c.name.toLowerCase()===name.toLowerCase())) return;
+  const sug = (kind==="classes" ? CLASS_SUGGEST : CAT_SUGGEST).find(c=>c.name.toLowerCase()===name.toLowerCase());
+  list.push(kind==="classes" ? {name, level:(sug||{}).level||"medium", keys:""} : {name, kind:(sug||{}).kind||"study"});
+  renderTour();
+  const f = document.querySelector(`#tourBody .tour-add[data-kind="${kind}"] input`); if(f && !extra) f.focus();
+}
+$("tourBody").addEventListener("click", async e=>{
+  const t = e.target, step = TOUR_STEPS[tour.step];
+  if(t.dataset.add!=null){ tourAdd(step==="classes"?"classes":"cats", t.dataset.add, true); return; }
+  if(t.classList.contains("del")){ tourReadRows(); const i = +t.closest(".tour-row").dataset.i; (step==="classes"?tour.classes:tour.cats).splice(i,1); renderTour(); return; }
+  if(t.dataset.home){ await setHomeOn(t.dataset.home==="on"); renderTour(); return; }
+  if(t.dataset.days){ state.homeDays = t.dataset.days; await save("homeDays"); renderTour(); renderSchedule(); return; }
+  if(t.dataset.tbg){ await setBg(t.dataset.tbg); renderTour(); return; }
+  if(t.dataset.c){ await setAccent(t.dataset.c); renderTour(); return; }
+});
+$("tourBody").addEventListener("submit", e=>{ e.preventDefault(); const f = e.target; tourAdd(f.dataset.kind, f.querySelector("input").value); });
+$("tourBody").addEventListener("change", async e=>{
+  if(e.target.id==="tourHomeBase" && e.target.value){ state.homeBase = hhmmToMin(e.target.value); state.arrival = {}; await save("homeBase"); await save("arrival"); renderSchedule(); }
+});
+async function finishTour(startAdding){
+  tourReadRows();
+  state.classes = tour.classes.filter(c=>c.name).map(c=>({name:c.name, level:c.level, keys:c.keys||""}));
+  state.categories = tour.cats.filter(c=>c.name);
+  state.setupDone = true;
+  await save("classes"); await save("categories"); await save("setupDone");
+  applyClasses(); renderAll();
+  $("setup").classList.add("hidden");
+  if(startAdding){
+    reveal();
+    $("schedule").scrollIntoView({block:"center"});
+    openEditor(); if(!document.querySelector("#editRows .edit-row")) $("addRow").click();
+    const w = document.querySelector("#editRows .edit-row .ew"); if(w) w.focus();
+  } else focusSearch();
+}
+$("tourNext").onclick = ()=>{ tourReadRows(); if(TOUR_STEPS[tour.step]==="done") return finishTour(true); tour.step++; renderTour(); };
+$("tourBack").onclick = ()=>{ tourReadRows(); tour.step = Math.max(0, tour.step-1); renderTour(); };
+$("tourSkip").onclick = ()=>finishTour(false);
+
 function renderAll(){ renderNow(); renderSchedule(); renderTasks(); renderSkills(); renderUpcoming(); renderNotes(); }
 (async function(){
   await load();
   showHints = !state.hintsSeen;
-  applyClasses(); applyBg();
+  migrateOldInstall();
+  if(!state.setupDone && !Array.isArray(state.classes)) state.classes = [];     // brand-new: no preset classes, the tour adds yours
+  applyClasses(); applyBg(); applyTheme();
   focusSearch();
   // heading font loads in the background so it never slows the page down
   const f = document.createElement("link"); f.rel = "stylesheet";
@@ -1184,6 +1439,7 @@ function renderAll(){ renderNow(); renderSchedule(); renderTasks(); renderSkills
   document.head.appendChild(f);
   checkForUpdate();
   applyAccent(); renderAll();
+  if(!state.setupDone) openTour();                                       // first time ever: the setup tour
   syncTodo(false); syncTasks(false); syncCalendar(false); syncDueItems();
   setInterval(()=>{ renderNow(); tickTimer(); }, 1000);
   setInterval(()=>{ renderSchedule(); if(!calUserMoved) renderUpcoming(); }, 60e3);   // calendar rolls to the new month on its own

@@ -13,10 +13,26 @@ const DEFAULT_CLASSES = [
 let CLASSES = DEFAULT_CLASSES.map(c=>({...c}));
 const LEVELS = {big:"Big", medium:"Medium", minor:"Minor", club:"Club"};
 const subjects = ()=> CLASSES.map(c=>c.name).concat("Other");
-const blockTypes = ()=> ["Big class","Homework","Flex", ...CLASSES.map(c=>c.name), "Other","Free","Break","Reset","Shutdown"];
+// Your own block types (Homework, Practice, Break…) — made in the setup tour or ⚙︎ Settings → Block types.
+// kind: "study" = work time (tasks get slotted in) · "rest" = breaks · "free" = time off
+let CATEGORIES = [];
+const CAT_KINDS = {study:"Study", rest:"Break", free:"Free time"};
+const CAT_SUGGEST = [
+  {name:"Homework", kind:"study"}, {name:"Study", kind:"study"}, {name:"Practice", kind:"study"}, {name:"Reading", kind:"study"},
+  {name:"Break", kind:"rest"}, {name:"Dinner", kind:"rest"}, {name:"Gym", kind:"rest"}, {name:"Work", kind:"rest"},
+  {name:"Free time", kind:"free"}];
+const CLASS_SUGGEST = [
+  {name:"Math", level:"big"}, {name:"History", level:"big"}, {name:"Science", level:"medium"}, {name:"English", level:"medium"},
+  {name:"Chemistry", level:"medium"}, {name:"Biology", level:"medium"}, {name:"Spanish", level:"minor"}, {name:"Art", level:"minor"},
+  {name:"Computer Science", level:"minor"}, {name:"Club", level:"club"}];
+const catOf = (subj)=> CATEGORIES.find(c=>c.name===subj);
+// The schedule dropdown only shows what YOU added: your classes, your block types, and "Other"
+const blockTypes = ()=> [...CLASSES.map(c=>c.name), ...CATEGORIES.map(c=>c.name), "Other"];
 const levelOf = (subj)=> (CLASSES.find(c=>c.name===subj)||{}).level;
 
 const KIND = (subj)=>{
+  const cat = catOf(subj);
+  if(cat && !CLASSES.some(c=>c.name===subj)) return {study:"medium", rest:"rest", free:"free"}[cat.kind] || "easy";
   if(subj==="Big class") return "heavy";
   if(subj==="Flex") return "medium";
   if(subj==="Free") return "free";
@@ -54,6 +70,6 @@ const SUBJECT_TIPS = [
 const B = (s,e,what,subj)=>({s,e,what,subj});
 
 // New installs start with an empty schedule — the Schedule card shows "Start adding!" until you build one.
-// (The "Home at" slider shifts any blocks you add from 4:00 pm on.)
+// (If "Got home at" is turned on in Settings, it shifts any blocks from your usual time home on.)
 function defaultBlocks(dow){ return []; }
 

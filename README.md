@@ -23,9 +23,10 @@ Builds are ready for **Chrome, Brave, Edge, Opera / Opera GX and Firefox**. Arc,
 - **Today's tasks.** Type a task with an optional time, like `math hw 5-6`, and it goes onto your schedule at 5–6 PM.
   - Tasks without a time drop into the next block that fits.
   - Unfinished tasks carry over to the next day.
-- **Schedule.** Starts empty: click **Start adding!** to build your day with blocks like study time, practice or breaks, then edit it any time.
+- **Setup tour.** The first time you open Lock In, a short tour asks for your classes, the kinds of blocks you use (like Homework, Practice or Break), whether you want the Got home at slider, and a look. Run it again any time from Settings.
+- **Schedule.** Starts empty: click **Start adding!** to build your day. The dropdown only lists your own classes and block types, plus Other.
   - Save changes for today only, for every Monday, or for all days.
-  - A **Home at** slider (4:00–6:30) shifts your afternoon when you get home late.
+  - Optional **Got home at** slider (any time of day) shifts your schedule when you get home early or late. Turn it on in Settings.
 - **Big-class deep blocks.** Mark classes as Big, Medium, Minor or Club. Big classes get the deep study blocks, and the one with the nearest test goes first.
 - **Coming up calendar.** A month view fed by a Google Calendar of your choice.
   - Scroll over it to change months.
@@ -37,7 +38,7 @@ Builds are ready for **Chrome, Brave, Edge, Opera / Opera GX and Firefox**. Arc,
 - **Notes.** A notes card under the schedule. Each note is its own entry, with Enter to add, click to edit, and ✕ to delete (with Undo).
 - **Skills to work on.** Its own card, one entry per skill, with a daily "Practiced today" check and streaks. Click a skill to rename it.
 - **Sleep log.** Tap "Sleeping now" to log bedtimes and see your average, earliest and latest.
-- **Your style.** Pick any accent color. Choose a **Blank** background or **Art**, which shows faint white art around the clock (add your own; see `src/art/README.md`).
+- **Your style.** Pick colors for the accent, text, secondary text, clock, background and cards. For the background, choose **Blank**, **Art** (faint white art around the clock; add your own, see `src/art/README.md`) or **My picture**, your own wallpaper with Darken and Blur sliders. Your picture stays in your browser.
 
 **Privacy.** Your tasks, notes, schedule and settings stay in your browser's local storage. There are no accounts and no tracking. Lock In only talks to Google for what you turn on:
 - It reads the calendar and Google Tasks links you add.

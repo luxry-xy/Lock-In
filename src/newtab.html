@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="idle boot">
+<div id="wall" aria-hidden="true"></div>
 <header class="hero">
   <div class="art" aria-hidden="true">
     <img class="mums"   src="art/mums.png"   alt="">
@@ -29,9 +30,9 @@
 <div class="toolbar">
   <div id="date" class="muted"></div>
   <div class="head-actions">
-    <div id="homeWrap" class="home" title="Scroll or drag to set when you got home">
-      <span>Home at <b id="homeLabel">4:00</b></span>
-      <input type="range" id="homeSlider" min="960" max="1110" step="5" value="960">
+    <div id="homeWrap" class="home" title="Scroll or drag to set when you got home" style="display:none">
+      <span>Got home at <b id="homeLabel">4:00pm</b></span>
+      <input type="range" id="homeSlider" min="240" max="1675" step="5" value="960">
     </div>
     <button id="lockBtn" class="primary">Lock in</button>
     <button id="settingsBtn" class="ghost" title="Settings">⚙︎</button>
@@ -165,19 +166,68 @@
   </div>
 </div>
 
+<div id="setup" class="overlay hidden">
+  <div class="card modal tour">
+    <div class="tour-dots" id="tourDots"></div>
+    <div id="tourBody"></div>
+    <div class="row-c tour-nav">
+      <button id="tourSkip" class="ghost mini">Skip setup</button>
+      <span style="flex:1"></span>
+      <button id="tourBack" class="ghost">Back</button>
+      <button id="tourNext" class="primary">Next</button>
+    </div>
+  </div>
+</div>
+
 <div id="settings" class="overlay hidden">
   <div class="card modal">
     <div class="row-c"><h2 style="margin:0">Settings</h2><button id="closeSettingsX" class="ghost mini" style="margin-left:auto">✕</button></div>
 
-    <h3>Accent color</h3>
+    <div class="row-c" style="margin-top:6px"><button id="rerunTour" class="ghost mini">Run the setup tour again</button></div>
+
+    <h3>Colors</h3>
+    <div class="small muted">Accent</div>
     <div class="row-c wrap"><div id="swatches" class="swatches"></div>
       <label class="small muted row-c">Custom <input type="color" id="customColor"></label></div>
+    <div class="theme-grid" id="themeGrid">
+      <label><input type="color" data-t="text"> Text</label>
+      <label><input type="color" data-t="muted"> Secondary text</label>
+      <label><input type="color" data-t="clock"> Clock</label>
+      <label><input type="color" data-t="bg"> Background</label>
+      <label><input type="color" data-t="card"> Cards</label>
+    </div>
+    <div class="row-c" style="margin-top:6px"><button id="resetTheme" class="ghost mini">Reset colors</button></div>
 
     <h3>Background</h3>
-    <div class="row-c seg" id="bgSeg">
+    <div class="row-c seg wrap" id="bgSeg">
       <button class="ghost mini" data-bg="art">Art</button>
       <button class="ghost mini" data-bg="blank">Blank</button>
+      <button class="ghost mini" data-bg="custom">My picture</button>
       <span class="small muted" id="bgNote"></span>
+    </div>
+    <div id="wallOpts" class="wall-opts">
+      <div class="row-c wrap">
+        <button id="wallPick" class="ghost mini">Choose a picture…</button>
+        <button id="wallRemove" class="ghost mini">Remove picture</button>
+        <img id="wallThumb" class="wall-thumb" alt="">
+      </div>
+      <label class="small muted row-c">Darken <input type="range" id="wallDim" min="0" max="85" step="5"> <span id="wallDimV"></span></label>
+      <label class="small muted row-c">Blur <input type="range" id="wallBlur" min="0" max="20" step="1"> <span id="wallBlurV"></span></label>
+    </div>
+    <input type="file" id="wallFile" accept="image/*" hidden>
+
+    <h3>Got home at</h3>
+    <div class="small muted">A slider in the toolbar for days you get home early or late. Everything in your schedule from your usual time on moves with it.</div>
+    <div class="row-c seg wrap" id="homeSeg" style="margin-top:8px">
+      <button class="ghost mini" data-h="on">On</button>
+      <button class="ghost mini" data-h="off">Off</button>
+    </div>
+    <div id="homeOpts" class="row-c wrap" style="margin-top:8px">
+      <label class="small muted row-c">Usually home at <input type="time" id="homeBase"></label>
+      <div class="row-c seg" id="homeDaysSeg">
+        <button class="ghost mini" data-d="weekdays">Weekdays</button>
+        <button class="ghost mini" data-d="all">Every day</button>
+      </div>
     </div>
 
     <h3>Search</h3>
@@ -192,7 +242,12 @@
     <div class="small muted">Big classes get the deep blocks. Keywords are words in task names that mean that class (used for suggestions). Changes save automatically.</div>
     <div class="class-row head small muted"><span>Class</span><span>Type</span><span>Keywords</span><span></span></div>
     <div id="classRows"></div>
-    <div class="row-c"><button id="addClass" class="ghost mini">+ Add class</button><button id="resetClasses" class="ghost mini">Reset to my original classes</button></div>
+    <div class="row-c"><button id="addClass" class="ghost mini">+ Add class</button></div>
+
+    <h3 id="catsSec">Block types</h3>
+    <div class="small muted">Everything else in your schedule's dropdown, like Homework, Practice or Break. Study blocks get your unscheduled tasks slotted in.</div>
+    <div id="catRows"></div>
+    <div class="row-c"><button id="addCat" class="ghost mini">+ Add block type</button></div>
 
     <h3>To-do calendar <span class="muted">— this is your Coming up list</span></h3>
     <ol class="small steps">
