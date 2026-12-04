@@ -16,13 +16,15 @@ Builds are ready for **Chrome, Brave, Edge, Opera / Opera GX and Firefox**. Arc,
 
 ## Features
 
-- **Clock and search first.** New tabs open to just a big thin-line clock and a search bar with the cursor already in it. Start typing or paste right away.
+- **Clock and search first.** New tabs open to just a big thin-line clock and a search bar with the cursor already in it. The cursor is placed before the rest of Lock In even loads, so you can start typing the instant the tab opens.
 - **Search suggestions.** As you type, up to 5 suggestions show: your past searches first (from Lock In and from your browser's own history), then Google's suggestions. Click into an empty bar to see your recent searches. Use ↑/↓ and Enter to pick one. Google suggestions can be turned off in Settings.
 - **Scroll to reveal.** The rest of the page fades in as you scroll down, and stays once it's fully shown.
 - **Right now card.** Shows the current block of your day, a countdown, and a study tip for that subject.
 - **Today's tasks.** Type a task with an optional time, like `math hw 5-6`, and it goes onto your schedule at 5–6 PM.
   - Tasks without a time drop into the next block that fits.
   - Unfinished tasks carry over to the next day.
+  - Hover a task for a 🕒 clock to give it a time, or a ↻ button to get **review reminders** 1, 3 and 7 days later.
+- **Quick add from anywhere.** Press **⌘B** (Mac) or **Ctrl+B** (Windows) on any website, type a task like `chem lab 7-8`, and press Enter. It lands on your tasks without leaving the page. Change the shortcut on your browser's extension shortcuts page.
 - **Setup tour.** The first time you open Lock In, a short tour asks for your classes, the kinds of blocks you use (like Homework, Practice or Break), whether you want the Got home at slider, and a look. Run it again any time from Settings.
 - **Schedule.** Starts empty: click **Start adding!** to build your day. The dropdown only lists your own classes and block types, plus Other.
   - Save changes for today only, for every Monday, or for all days.
@@ -32,12 +34,20 @@ Builds are ready for **Chrome, Brave, Edge, Opera / Opera GX and Firefox**. Arc,
   - Scroll over it to change months.
   - Click a day to see what's due.
   - Tests and quizzes show in red.
-- **Suggestions.** Upcoming tests turn into "Study for …" suggestions you can add in one click. They show up 10 days before a test and 7 days before other assignments.
+- **Suggestions tab.** Next to Today's tasks, everything due in the next 10 days, ready to add in one click or at a time you pick.
+  - **Test prep plan:** 5 days before a test you get one step per day: map the topics, active recall, practice questions, fix your mistakes, practice test, light review.
+  - **Fits at …:** test prep, project steps and reviews show an open slot in today's schedule. One click puts it there.
+  - **Break down a project:** give it a name, a due date and a type (competition, build, essay, presentation), and Lock In splits it into 5 steps with mini-deadlines.
+- **This week.** A strip of the next 7 days showing how loaded each one is, so busy days stand out early.
 - **Add something due.** Type a name, a date and an optional time, and it goes straight onto the month calendar. A small pop-up confirms when it's due, with Undo. With Google sync set up, it's also added to your Google Calendar, and if a network blocks Google, Lock In keeps retrying until it gets through.
-- **Lock in mode.** A full-screen focus timer with a session slider from 5 minutes to 5 hours, a dimmer, and one task at a time.
+- **Lock in mode.** A focus timer from 5 minutes to 5 hours, showing one task at a time, with a ▶/⏸ button (or the space bar).
+  - **↙ Work in other tabs** hides the timer while the session keeps running, so you can do online assignments. The toolbar icon shows the minutes left, and you get a notification when time's up.
+  - Hover the ⚙︎ in the corner for text brightness and full screen.
+  - Optional: turn on **BlockSite** in Settings and Lock In switches your BlockSite extension on only while a session runs (Chrome, Brave, Edge, Opera).
+- **Focus stats.** Minutes focused today and this week, a daily streak, and time per class, including a heads-up when a big class is getting skipped.
 - **Notes.** A notes card under the schedule. Each note is its own entry, with Enter to add, click to edit, and ✕ to delete (with Undo).
 - **Skills to work on.** Its own card, one entry per skill, with a daily "Practiced today" check and streaks. Click a skill to rename it.
-- **Sleep log.** Tap "Sleeping now" to log bedtimes and see your average, earliest and latest.
+- **End-of-day check-in.** Tap "Sleeping now" to check off what you finished, move the rest to tomorrow, and see what's coming tomorrow. It logs your bedtime too, with your average, earliest and latest.
 - **Your style.** Pick colors for the accent, text, secondary text, clock, background and cards. For the background, choose **Blank**, **Art** (faint white art around the clock; add your own, see `src/art/README.md`) or **My picture**, your own wallpaper behind the clock and search, with a Darken slider and a Black & white option. Your picture stays in your browser. Settings also has copy-paste prompts for Claude and other AIs to make a wallpaper like the Art one.
 
 **Privacy.** Your tasks, notes, schedule and settings stay in your browser's local storage. There are no accounts and no tracking. Lock In only talks to Google for what you turn on:
@@ -46,6 +56,8 @@ Builds are ready for **Chrome, Brave, Edge, Opera / Opera GX and Firefox**. Arc,
 - While you type in the search bar, it asks Google for suggestions, the same way google.com does. You can turn this off in Settings.
 
 To find your past searches, Lock In reads your browser history on your own computer. It never leaves your computer.
+
+**Permissions.** Notifications are for "Session done". Scripting and active tab let ⌘B / Ctrl+B open the quick-add box on the page you're on, only when you press it. "Manage extensions" is only asked for if you turn on the BlockSite option.
 
 ## Install
 
@@ -78,7 +90,7 @@ Firefox removes temporary add-ons when it restarts. To keep it installed, either
 | Chrome, Brave, Edge, Firefox | The browser loads Lock In as its new tab page | In the address bar, ready to type |
 | Opera, Opera GX | Opera doesn't support custom new-tab pages, so Lock In replaces Opera's start page as it opens (you may see a quick flash) | In Lock In's search bar, ready to type |
 
-**Updating:** copy the new files into the same folder. The next new tab you open reloads the extension by itself. Your data is kept as long as you use the same folder and don't remove the extension. In Firefox, reload it from `about:debugging`.
+**Updating:** copy the new files into the same folder (delete the old files first so nothing stale is left behind). The next new tab you open reloads the extension by itself. Your data is kept as long as you use the same folder and don't remove the extension. In Firefox, reload it from `about:debugging`.
 
 ## Building
 

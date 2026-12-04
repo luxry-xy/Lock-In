@@ -5,17 +5,19 @@
 <title>New Tab</title>
 <link rel="icon" type="image/svg+xml" href="star.svg">
 <style>html,body{background:#0f1115}</style>
+<script src="boot.js" async></script>
+<script src="clockface.js" defer></script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="idle boot">
 <div id="wall" aria-hidden="true"><div id="wallImg"></div></div>
 <header class="hero">
   <div class="art" aria-hidden="true">
-    <img class="mums"   src="art/mums.png"   alt="">
-    <img class="orchid" src="art/orchid.png" alt="">
-    <img class="lily"   src="art/lily.png"   alt="">
-    <img class="koi koi-a" src="art/koi0.png" alt="">
-    <img class="koi koi-b" src="art/koi1.png" alt="">
+    <img class="mums"   src="art/mums.png" decoding="async"   alt="">
+    <img class="orchid" src="art/orchid.png" decoding="async" alt="">
+    <img class="lily"   src="art/lily.png" decoding="async"   alt="">
+    <img class="koi koi-a" src="art/koi0.png" decoding="async" alt="">
+    <img class="koi koi-b" src="art/koi1.png" decoding="async" alt="">
   </div>
   <div id="clock" class="clock" role="timer"></div>
   <form id="searchForm" class="search">
@@ -48,10 +50,19 @@
   <div id="nextUp" class="muted small"></div>
 </section>
 
+<section id="weekCard" class="card week-card">
+  <div class="week-head"><h2 style="margin:0">This week</h2><span id="weekNote" class="muted small"></span></div>
+  <div id="weekStrip" class="week-strip"></div>
+</section>
+
 <main>
   <div class="col">
   <section class="card">
-    <h2>Today's tasks <span id="taskCount" class="pill"></span></h2>
+    <div class="tabs" id="taskTabs" role="tablist">
+      <button class="tab on" data-tab="tasks" role="tab">Today's tasks <span id="taskCount" class="pill"></span></button>
+      <button class="tab" data-tab="sugg" role="tab">Suggestions <span id="suggCount" class="pill"></span></button>
+    </div>
+    <div id="tabTasks">
     <form id="taskForm" class="taskform">
       <div class="row-c">
         <input id="taskInput" placeholder='e.g. "math hw 5-6"' title="Type a task. Add a time like 5-6 to put it on your schedule; without a time it goes in your next free block." autocomplete="off">
@@ -60,9 +71,14 @@
       </div>
       <div id="taskHint" class="small muted"></div>
     </form>
-    <div id="recos"></div>
     <ul id="taskList" class="tasks"></ul>
     <div id="calToday"></div>
+    </div>
+    <div id="tabSugg" class="hidden">
+      <div class="small muted sugg-note">Due in the next 10 days, from your calendar. Add one to today, or pick a time with the clock.</div>
+      <div id="recos"></div>
+      <div class="row-c" style="margin-top:10px"><button id="projBtn" class="ghost mini">+ Break down a project</button><span id="projCount" class="small muted"></span></div>
+    </div>
 
   </section>
     <section class="card skills-card">
@@ -72,6 +88,12 @@
         <button class="primary">Add</button>
       </form>
       <ul id="skillList" class="note-list"></ul>
+    </section>
+    <section class="card focus-card">
+      <h2>Focus <span id="focusStreak" class="pill"></span></h2>
+      <div id="focusStats" class="stats"></div>
+      <div id="focusChart" class="fchart"></div>
+      <div id="focusSubjects"></div>
     </section>
   </div>
 
@@ -133,6 +155,8 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+<button id="sessPill" class="sess-pill hidden" title="Open the timer"></button>
+
 <div id="lockOverlay" class="overlay lock hidden">
   <div id="lockInner" class="lock-inner">
     <div class="now-label">LOCKED IN</div>
@@ -145,13 +169,54 @@
       <b id="focusLabel">25 min</b>
     </div>
     <div class="lock-buttons">
-      <button id="lockPause" class="ghost">Pause</button>
+      <button id="lockPause" class="primary">▶ Start</button>
       <button id="lockDone" class="primary">✓ Task done</button>
-      <button id="lockExit" class="ghost">Exit</button>
+      <button id="lockExit" class="ghost" title="Hide this and work in other tabs. The timer keeps going.">↙ Work in other tabs</button>
+      <button id="lockEnd" class="ghost" title="Stop this session">■ End</button>
     </div>
-    <div id="lockTip" class="tip"></div>
-    <label class="small muted dim-row">Brightness <input type="range" id="dimSlider" min="20" max="100" value="45"></label>
-    <div class="muted small">Phone in another room. One task. When the timer ends, take 5–10 minutes off.</div>
+  </div>
+  <div class="lock-set" id="lockSet">
+    <div class="lock-panel">
+      <div class="lp-title">Lock in settings</div>
+      <button id="lockFull" class="ghost mini" style="margin-bottom:10px">⛶ Full screen on / off</button>
+      <label class="small muted lp-row"><span class="lp-lbl">Text</span><input type="range" id="textSlider" min="30" max="100" step="5"><span id="textVal" class="lp-val"></span></label>
+    </div>
+    <button class="lock-gear" title="Lock in settings" aria-label="Lock in settings">⚙︎</button>
+  </div>
+</div>
+
+<div id="projModal" class="overlay hidden">
+  <div class="card modal proj">
+    <div class="row-c"><h2 style="margin:0">Break down a project</h2><button id="projClose" class="ghost mini" style="margin-left:auto">✕</button></div>
+    <p class="muted small" style="margin:6px 0 12px">Lock In splits it into steps with their own mini-deadlines, finishing a day early. Each step shows up in Suggestions when it's time.</p>
+    <form id="projForm">
+      <input id="projName" placeholder="e.g. science fair project, club competition, history essay" autocomplete="off" style="flex:1;min-width:0">
+      <input type="date" id="projDue">
+      <select id="projType">
+        <option value="competition">Competition / club event</option>
+        <option value="build">Build / engineering</option>
+        <option value="essay">Essay / paper</option>
+        <option value="presentation">Presentation</option>
+        <option value="other">Other</option>
+      </select>
+      <button class="primary">Add</button>
+    </form>
+    <ol id="projPreview" class="small proj-preview"></ol>
+    <h3>Your projects</h3>
+    <div id="projList"></div>
+  </div>
+</div>
+
+<div id="checkin" class="overlay hidden">
+  <div class="card modal checkin">
+    <h2>Before you sleep</h2>
+    <p class="muted small" style="margin:0 0 12px">Check off what you finished. Anything else moves to tomorrow.</p>
+    <ul id="checkList" class="check-list"></ul>
+    <div id="checkTomorrow" class="tip"></div>
+    <div class="row-c" style="margin-top:14px">
+      <button id="checkSave" class="primary">Save &amp; good night 🌙</button>
+      <button id="checkSkip" class="ghost">Skip</button>
+    </div>
   </div>
 </div>
 
@@ -164,6 +229,12 @@
     <ul id="sleepList" class="upcoming"></ul>
     <div class="row-c" style="margin-top:12px"><button id="closeSleep" class="ghost">Close</button></div>
   </div>
+</div>
+
+<div id="timePop" class="time-pop hidden" role="dialog">
+  <div class="small muted" id="tpTitle">Set a time</div>
+  <div class="row-c"><input type="time" id="tpFrom"><span class="muted">–</span><input type="time" id="tpTo"></div>
+  <div class="row-c"><button class="primary mini" id="tpSet">Set</button><button class="ghost mini" id="tpClear">Remove time</button></div>
 </div>
 
 <div id="setup" class="overlay hidden">
@@ -266,6 +337,18 @@ OUTPUT
     <div class="row-c" style="margin-top:6px"><button class="ghost mini" data-copy="aiPromptOther">Copy prompt</button></div>
     </details>
 
+    <h3>Quick add</h3>
+    <div class="small muted">Press <b id="capKey">⌘B</b> on any website to add a task without leaving the page. <a href="#" id="capChange">Change the shortcut</a></div>
+    <div class="small muted" id="capNote"></div>
+
+    <h3>During Lock in</h3>
+    <div class="row-c seg wrap" id="blockSeg">
+      <span class="small muted">Turn on BlockSite while a focus session runs</span>
+      <button class="ghost mini" data-b="on">On</button>
+      <button class="ghost mini" data-b="off">Off</button>
+    </div>
+    <div class="small muted" id="blockNote" style="margin-top:6px"></div>
+
     <h3>Got home at</h3>
     <div class="small muted">A slider in the toolbar for days you get home early or late. Everything in your schedule from your usual time on moves with it.</div>
     <div class="row-c seg wrap" id="homeSeg" style="margin-top:8px">
@@ -330,10 +413,9 @@ OUTPUT
   </div>
 </div>
 
-<script src="clockface.js"></script>
-<script src="schedule.js"></script>
-<script src="gtasks-script.js"></script>
-<script src="ical.js"></script>
-<script src="app.js"></script>
+<script src="schedule.js" defer></script>
+<script src="gtasks-script.js" defer></script>
+<script src="ical.js" defer></script>
+<script src="app.js" defer></script>
 </body>
 </html>

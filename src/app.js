@@ -32,6 +32,7 @@ function setThemeVars(th){
   root.classList.toggle("light", lum(t.bg) > 0.6);
 }
 
+
 // First frame: draw the clock and put the cursor in the search bar right away (before anything else loads)
 (function firstPaint(){
   const now = new Date(), txt = `${now.getHours()%12 || 12}:${pad(now.getMinutes())}`;
@@ -42,18 +43,23 @@ function setThemeVars(th){
     const w = bg==="custom" && localStorage.getItem("lockin-wall");
     if(w){ $("wallImg").style.backgroundImage = `url("${w}")`; document.body.classList.add("has-wall"); }
   }catch(e){}
-  const c = $("clock"); c.dataset.t = txt;
-  c.innerHTML = ClockFace.svg(txt) + `<span class="ampm">${now.getHours()<12?"AM":"PM"}</span>`;
-  $("search").focus({preventScroll:true});
+  const c = $("clock"); if(c.dataset.t !== txt){ c.dataset.t = txt; c.innerHTML = ClockFace.svg(txt) + `<span class="ampm">${now.getHours()<12?"AM":"PM"}</span>`; }
+  if(document.activeElement===document.body) $("search").focus({preventScroll:true});   // boot.js already did this
   requestAnimationFrame(()=>requestAnimationFrame(()=>document.body.classList.remove("boot")));
 })();
 
-let state = { tasks:[], calDone:{}, arrival:{}, templates:{}, dayPlans:{}, sleepLog:[], accent:"#7c9cff", dim:45,
+let state = { tasks:[], calDone:{}, arrival:{}, templates:{}, dayPlans:{}, sleepLog:[], accent:"#7c9cff", dim:45, lockText:100,
+              taskTab:"tasks", projects:[], reviews:[], focusLog:{}, blockSite:false,
               bg:"art", wall:"", wallDim:35, wallBw:false, theme:{}, googleSuggest:true, hintsSeen:false, setupDone:false,
               categories:null, homeOn:null, homeBase:960, homeDays:"weekdays", focusMin:25, notes:"", noteList:[], searchHist:[], dueItems:[], classes:null, skills:[], tasksUrl:"", gtasks:null, gtasksAt:0, gtasksError:"",
               todoUrl:"", todoCache:null, todoAt:0, todoError:"", todoDone:{},
               icalUrls:[], calCache:null, calFetchedAt:0, calError:"", recoHidden:{} };
-async function load(){ for(const k of Object.keys(state)){ const v = await store.get(k); if(v!=null) state[k]=v; } }
+// one storage read for everything (was one read per setting)
+async function load(){
+  const keys = Object.keys(state);
+  if(hasChrome){ const all = await new Promise(res=>chrome.storage.local.get(keys, res)); for(const k of keys) if(all[k]!=null) state[k] = all[k]; }
+  else for(const k of keys){ const v = await store.get(k); if(v!=null) state[k]=v; }
+}
 const save = (k)=>store.set(k, state[k]);
 
 // Logical "today" (rolls over at 4 am)
@@ -165,6 +171,15 @@ function upcomingItems(all){
 function schoolEvents(){
   return upcomingItems().filter(x=>x.date).map(x=>({uid:x.key, title:x.title, start:x.date, allDay:x.allDay}));
 }
+// Test countdown: what to do each day before a test (days left → step)
+const TEST_PREP = {
+  5:{title:"Map the topics", how:"List every topic on the test, then blurt what you know about each"},
+  4:{title:"Active recall", how:"45 min on your 2 weakest topics: close notes, blurt, fill gaps"},
+  3:{title:"Practice questions", how:"Mixed questions with no notes, then check answers"},
+  2:{title:"Fix your mistakes", how:"Redo everything you got wrong and make flashcards for the gaps"},
+  1:{title:"Practice test", how:"Timed practice test, then review every mistake"},
+  0:{title:"Light review", how:"Skim your mistake list and flashcards. No cramming"},
+};
 function suggestions(all){
   const {date, dk} = logical();
   const out = [];
@@ -172,17 +187,72 @@ function suggestions(all){
     const day = new Date(e.start); day.setHours(0,0,0,0);
     const days = Math.round((day - date)/864e5);
     const isTest = /test|quiz|exam|midterm|final|assessment/i.test(e.title);
-    if(days < 0 || days > (isTest ? 10 : 7)) continue;
+    if(days < 0 || days > 10) continue;                // only things due in the next 10 days
     const key = e.uid+"|"+dk;
     if(!all && state.recoHidden[key]) continue;
     if(!all && state.tasks.some(t=>t.date===dk && t.recoUid===e.uid)) continue;
     const subject = detectSubject(e.title), name = cleanTitle(e.title);
-    const label = name;
-    out.push({key, uid:e.uid, days, subject, isTest,
-      text: isTest ? `Study for ${label}` : label,
-      how: isTest ? (days<=1 ? "Final review: practice questions + blurt the big ideas" : "45 min active recall — blurt, then fill the gaps") : "Do the next concrete piece"});
+    let text = name, how = "Do the next concrete piece";
+    if(isTest && days <= 5){                                   // 5-day test prep: one step per day
+      const p = TEST_PREP[days];
+      text = `${p.title}: ${name}`;
+      how = `${p.how} · ${days===0 ? "test is today" : days===1 ? "test tomorrow" : `${days} days left`}`;
+    } else if(isTest){
+      const start = new Date(day); start.setDate(start.getDate()-5);
+      text = `Heads up: ${name}`;
+      how = `Your 5-day prep plan starts ${start.toLocaleDateString(undefined,{weekday:"long"})}. For now, skim your notes.`;
+    }
+    out.push({key, uid:e.uid, days, subject, isTest, text, how, kind:"due", len: isTest ? 45 : 30});
+  }
+  // project steps: the next unfinished step of each project, once it's within 10 days
+  for(const p of state.projects||[]){
+    const i = p.steps.findIndex(s=>!s.done); if(i<0) continue;
+    const st = p.steps[i], days = daysFrom(date, st.date);
+    if(days > 10) continue;
+    const uid = `p|${p.id}|${i}`, key = uid+"|"+dk;
+    if(!all && state.recoHidden[key]) continue;
+    if(!all && state.tasks.some(t=>t.date===dk && t.recoUid===uid)) continue;
+    const by = days<0 ? `was due ${shortDay(st.date)}, catch up` : days===0 ? "finish today" : `finish by ${shortDay(st.date)}`;
+    out.push({key, uid, days, subject:p.subject, text:`${st.t}: ${p.name}`, how:`Step ${i+1} of ${p.steps.length} · ${by}`, kind:"step", len:45, proj:p, step:i});
+  }
+  // review reminders that are due (1, 3 and 7 days after you studied something)
+  for(const r of state.reviews||[]){
+    const dueK = reviewDate(r), days = daysFrom(date, dueK);
+    if(days > 0) continue;
+    const uid = `r|${r.id}|${r.step}`, key = uid+"|"+dk;
+    if(!all && state.recoHidden[key]) continue;
+    if(!all && state.tasks.some(t=>t.date===dk && t.recoUid===uid)) continue;
+    out.push({key, uid, days, subject:r.subject, text:`Review: ${r.topic}`, how:`Quick recall ${r.step+1} of 3: blurt what you remember, then check your notes`, kind:"review", len:20, rev:r});
   }
   return out.sort((a,b)=>a.days-b.days);
+}
+const daysFrom = (base, k)=>{ const [y,m,d] = k.split("-").map(Number); return Math.round((new Date(y,m-1,d) - base)/864e5); };
+const shortDay = (k)=>{ const [y,m,d] = k.split("-").map(Number); return new Date(y,m-1,d).toLocaleDateString(undefined,{weekday:"short", month:"short", day:"numeric"}); };
+const addDays = (k, n)=>{ const [y,m,d] = k.split("-").map(Number); return ymd(new Date(y,m-1,d+n)); };
+const REVIEW_GAPS = [1,3,7];
+const reviewDate = (r)=> addDays(r.start, REVIEW_GAPS[r.step]);
+
+// ===== Auto-fit: find open time today for a study block =====
+// First an empty gap in your schedule; if there isn't one, a Flex, Homework or Free block that has room.
+function findSlot(len){
+  const now = logical().mins, start = Math.ceil((now+5)/15)*15, dayEnd = 23*60+30;
+  const blocks = todaysBlocks().filter(b=>b.e > start);
+  let cur = start;
+  for(const b of blocks){
+    if(b.s - cur >= len) return {s:cur, e:cur+len};
+    cur = Math.max(cur, b.e);
+  }
+  if(dayEnd - cur >= len) return {s:cur, e:cur+len};
+  // your Study block types first, then Free time
+  const prefs = [(b)=>(catOf(b.subj)||{}).kind==="study" || ["Flex","Homework"].includes(b.subj), (b)=>(catOf(b.subj)||{}).kind==="free" || b.subj==="Free"];
+  for(const pref of prefs){
+    for(const b of blocks){
+      if(!pref(b) || b.kind==="task") continue;
+      const s = Math.max(b.s, start);
+      if(b.e - s >= len) return {s, e:s+len};
+    }
+  }
+  return null;
 }
 function bigClassOrder(){
   const bigs = CLASSES.filter(c=>c.level==="big").map(c=>c.name);
@@ -194,16 +264,110 @@ function bigClassOrder(){
 }
 function renderRecos(){
   const list = suggestions();
-  $("recos").innerHTML = list.length ? `<h3>Suggested from your To-do calendar</h3>` + list.map(r=>{
-    const when = r.days===0?"today":r.days===1?"tomorrow":`in ${r.days} days`;
-    return `<div class="reco" data-key="${esc(r.key)}"><div class="grow"><div>${esc(r.text)}</div><div class="muted small">${esc(r.how)}</div></div>
-      <span class="when ${r.days>3?"far":""}">${when}</span><button class="primary add">+ Add</button><button class="x" title="Not today">✕</button></div>`;
-  }).join("") : "";
+  $("suggCount").textContent = list.length || "";
+  const pc = (state.projects||[]).filter(p=>p.steps.some(s=>!s.done)).length;
+  $("projCount").textContent = pc ? `${pc} project${pc>1?"s":""} in progress` : "";
+  $("recos").innerHTML = list.length ? list.map(r=>{
+    const when = r.kind==="review" ? (r.days<0 ? "overdue" : "today")
+               : r.days<0 ? "behind" : r.days===0 ? "today" : r.days===1 ? "tomorrow" : `in ${r.days} days`;
+    const slot = (r.kind!=="due" || r.isTest) ? findSlot(r.len) : null;
+    const tag = r.kind==="step" ? `<span class="rk">Project</span>` : r.kind==="review" ? `<span class="rk rv">Review</span>` : "";
+    return `<div class="reco ${r.kind}" data-key="${esc(r.key)}"><div class="grow"><div>${tag}${esc(r.text)}</div><div class="muted small">${esc(r.how)}</div>
+      ${slot ? `<button class="fit" data-s="${slot.s}" data-e="${slot.e}" title="Open time in your schedule today">⏱ Fits at ${fmt(slot.s)}–${fmt(slot.e)}</button>` : ""}</div>
+      <span class="when ${r.days>3?"far":""} ${r.days<0?"late":""}">${when}</span>
+      <button class="clk" title="Add to today at a time">${ICON_CLOCK}</button>
+      ${r.kind!=="due" ? `<button class="ghost ok" title="${r.kind==="review" ? "Done — schedule the next review" : "Mark this step done"}">✓</button>` : ""}
+      <button class="primary add" title="Add to today's tasks">+ Add</button><button class="x" title="Not today">✕</button></div>`;
+  }).join("") : `<div class="muted small">Nothing due in the next 10 days. 🎉</div>`;
 }
+// ===== Today's tasks / Suggestions tabs =====
+function showTab(tab){
+  state.taskTab = tab;
+  document.querySelectorAll("#taskTabs .tab").forEach(b=>b.classList.toggle("on", b.dataset.tab===tab));
+  $("tabTasks").classList.toggle("hidden", tab!=="tasks");
+  $("tabSugg").classList.toggle("hidden", tab!=="sugg");
+  save("taskTab");
+}
+$("taskTabs").addEventListener("click", e=>{ const b = e.target.closest(".tab"); if(b) showTab(b.dataset.tab); });
+
+// ===== clock pop-up: give a task a time (or add a suggestion at a time) =====
+const ICON_REVIEW = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l2.5 1.5"/></svg>`;
+// ===== Review reminders =====
+async function addReview(text, subject){
+  const topic = String(text).replace(/^(study for|study|review|active recall|practice questions|map the topics|fix your mistakes|practice test|light review)\s*:?\s*/i, "").trim() || text;
+  const {dk} = logical();
+  if((state.reviews||[]).some(r=>r.topic.toLowerCase()===topic.toLowerCase())){ toast("Already set", `Reviews for “${topic}” are already scheduled.`); return; }
+  const r = {id:Math.random().toString(36).slice(2), topic, subject, start:dk, step:0};
+  state.reviews = [...(state.reviews||[]), r]; await save("reviews");
+  const when = REVIEW_GAPS.map(g=>shortDay(addDays(dk, g)).split(",")[0]).join(", ");
+  toast(`Reviews set: ${topic}`, `Quick recall checks on ${when}. They'll show up in Suggestions.`, async ()=>{ state.reviews = state.reviews.filter(x=>x!==r); await save("reviews"); renderAll(); });
+  renderAll();
+}
+// a project step or review got done (from Suggestions ✓ or by checking off its task)
+async function finishSuggestion(uid){
+  const [kind, id, idx] = String(uid).split("|");
+  if(kind==="p"){
+    const p = (state.projects||[]).find(x=>x.id===id); if(!p || !p.steps[+idx]) return;
+    p.steps[+idx].done = true; await save("projects");
+    if(p.steps.every(s=>s.done)) toast(`Project done: ${p.name} 🎉`, "Every step is finished.");
+  } else if(kind==="r"){
+    const r = (state.reviews||[]).find(x=>x.id===id); if(!r || r.step!==+idx) return;
+    r.step++; r.start = r.step < REVIEW_GAPS.length ? addDays(logical().dk, -REVIEW_GAPS[r.step-1]) : r.start;   // next gap counts from today
+    if(r.step >= REVIEW_GAPS.length) state.reviews = state.reviews.filter(x=>x!==r);
+    await save("reviews");
+  }
+}
+const ICON_CLOCK = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
+let tpTarget = null;
+function openTimePop(anchor, target){
+  tpTarget = target;
+  const {dk, mins} = logical();
+  const t = target.kind==="task" ? state.tasks.find(x=>x.id===target.id) : null;
+  const timed = t && t.from!=null && t.date===dk;
+  let from = timed ? t.from : Math.ceil((mins+5)/30)*30, to = timed ? t.to : from+60;
+  $("tpFrom").value = minToHHMM(from); $("tpTo").value = minToHHMM(to);
+  $("tpTitle").textContent = target.kind==="sugg" ? "Add to today at" : timed ? "Change the time" : "Set a time";
+  $("tpSet").textContent = target.kind==="sugg" ? "Add" : "Set";
+  $("tpClear").style.display = timed ? "" : "none";
+  const p = $("timePop"); p.classList.remove("hidden");
+  const r = anchor.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
+  p.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px";
+  p.style.top = (r.bottom + h + 12 > innerHeight ? r.top - h - 6 : r.bottom + 6) + "px";
+  $("tpFrom").focus();
+}
+const closeTimePop = ()=>{ $("timePop").classList.add("hidden"); tpTarget = null; };
+$("tpSet").onclick = async ()=>{
+  if(!tpTarget || !$("tpFrom").value) return;
+  const {dk} = logical();
+  const from = dayMin(hhmmToMin($("tpFrom").value));
+  let to = $("tpTo").value ? dayMin(hhmmToMin($("tpTo").value)) : from+60;
+  if(to <= from) to = from + 60;
+  if(tpTarget.kind==="task"){
+    const t = state.tasks.find(x=>x.id===tpTarget.id);
+    if(t){ t.from = from; t.to = to; t.date = dk; }          // a carried-over task becomes today's
+  } else {
+    const r = suggestions().find(x=>x.key===tpTarget.key);
+    if(r) state.tasks.push({id:Math.random().toString(36).slice(2), text:r.text, subject:r.subject, date:dk, done:false, from, to, recoUid:r.uid});
+  }
+  closeTimePop(); await save("tasks"); renderAll();
+};
+$("tpClear").onclick = async ()=>{
+  const t = tpTarget && state.tasks.find(x=>x.id===tpTarget.id);
+  if(t){ t.from = null; t.to = null; }
+  closeTimePop(); await save("tasks"); renderAll();
+};
+$("timePop").addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); $("tpSet").click(); } if(e.key==="Escape") closeTimePop(); });
+document.addEventListener("mousedown", e=>{ if(tpTarget && !e.target.closest("#timePop, .clk, .tag.time")) closeTimePop(); });
+window.addEventListener("scroll", ()=>{ if(tpTarget) closeTimePop(); }, {passive:true});
 $("recos").addEventListener("click", async e=>{
   const el = e.target.closest(".reco"); if(!el) return;
   const r = suggestions().find(x=>x.key===el.dataset.key); if(!r) return;
-  if(e.target.matches(".add")){
+  if(e.target.closest(".clk")){ openTimePop(e.target.closest(".clk"), {kind:"sugg", key:r.key}); return; }
+  if(e.target.matches(".fit")){
+    state.tasks.push({id:Math.random().toString(36).slice(2), text:r.text, subject:r.subject, date:logical().dk, done:false, from:+e.target.dataset.s, to:+e.target.dataset.e, recoUid:r.uid});
+    await save("tasks"); toast(`Added “${r.text}”`, `Today, ${fmt(+e.target.dataset.s)}–${fmt(+e.target.dataset.e)}. It's on your schedule.`);
+  } else if(e.target.matches(".ok")){ await finishSuggestion(r.uid); }
+  else if(e.target.matches(".add")){
     state.tasks.push({id:Math.random().toString(36).slice(2), text:r.text, subject:r.subject, date:logical().dk, done:false, from:null, to:null, recoUid:r.uid});
     await save("tasks");
   } else if(e.target.matches(".x")){ state.recoHidden[r.key]=true; await save("recoHidden"); }
@@ -369,6 +533,7 @@ function renderTasks(){
       ${t.from!=null && t.date===dk ? `<span class="tag time">${fmt(t.from)}–${fmt(t.to)}</span>`:""}
       <span class="tag">${esc(t.subject)}</span>
       ${!t.done && t.date<dk ? '<span class="tag carry">carried over</span>':''}
+      ${t.done ? "" : `<button class="clk rev" title="Studied this? Get review reminders in 1, 3 and 7 days">${ICON_REVIEW}</button><button class="clk" title="${t.from!=null && t.date===dk ? "Change the time" : "Set a time"}">${ICON_CLOCK}</button>`}
       <button class="x" title="Delete">✕</button>
     </li>`).join("") : hint(`No tasks yet. Be specific ("Math 4.3 #1–20", not "math"). Add a time to put it on your schedule.`);
   const open = list.filter(t=>!t.done).length;
@@ -378,8 +543,10 @@ function renderTasks(){
 $("taskList").addEventListener("click", async (e)=>{
   const li = e.target.closest("li[data-id]"); if(!li) return;
   const t = state.tasks.find(x=>x.id===li.dataset.id); if(!t) return;
-  if(e.target.matches("input[type=checkbox]")){ t.done = e.target.checked; t.doneOn = t.done?logical().dk:null; }
+  if(e.target.matches("input[type=checkbox]")){ t.done = e.target.checked; t.doneOn = t.done?logical().dk:null; if(t.done && t.recoUid) await finishSuggestion(t.recoUid); }
+  else if(e.target.closest(".rev")){ await addReview(t.text, t.subject); return; }
   else if(e.target.matches(".x")){ state.tasks = state.tasks.filter(x=>x!==t); }
+  else if(e.target.closest(".clk, .tag.time")){ openTimePop(e.target.closest(".clk, .tag.time"), {kind:"task", id:t.id}); return; }
   else return;
   await save("tasks"); renderAll();
 });
@@ -687,13 +854,49 @@ $("gcalForm").addEventListener("submit", async (e)=>{
 });
 
 // ===== Sleep log =====
-$("sleepBtn").onclick = async ()=>{
+// End-of-day check-in: finish or move today's open tasks, then log sleep
+function tomorrowInfo(){
+  const d = new Date(logical().date); d.setDate(d.getDate()+1);
+  const k = ymd(d), dow = d.getDay();
+  const due = upcomingItems(true).filter(x=>x.date && ymd(x.date)===k).map(x=>x.title);
+  const blocks = baseBlocks(k, dow).filter(b=>!["rest","free"].includes(KIND(b.subj)));
+  const first = blocks[0];
+  let txt = `<b>Tomorrow</b> (${d.toLocaleDateString(undefined,{weekday:"long"})}): `;
+  txt += due.length ? `${due.length} due: ${due.slice(0,3).map(esc).join(", ")}${due.length>3?"…":""}.` : "nothing due.";
+  if(first) txt += ` First block: ${esc(first.what)} at ${fmt(dayMin(hhmmToMin(first.s)))}.`;
+  return {k, txt};
+}
+$("sleepBtn").onclick = ()=>{
+  const open = openTasks();
+  if(!open.length) return logSleep();
+  $("checkList").innerHTML = open.map(t=>`<li data-id="${t.id}">
+      <label class="row-c"><input type="checkbox" class="cd"><span>${esc(t.text)}</span></label>
+      <select class="cw"><option value="tomorrow">Move to tomorrow</option><option value="drop">Drop it</option></select></li>`).join("");
+  $("checkTomorrow").innerHTML = tomorrowInfo().txt;
+  $("checkin").classList.remove("hidden");
+};
+$("checkList").addEventListener("change", e=>{ if(e.target.matches(".cd")) e.target.closest("li").classList.toggle("done", e.target.checked); });
+$("checkSkip").onclick = ()=>{ $("checkin").classList.add("hidden"); logSleep(); };
+$("checkSave").onclick = async ()=>{
+  const {dk} = logical(), tk = tomorrowInfo().k;
+  let moved = 0;
+  document.querySelectorAll("#checkList li").forEach(li=>{
+    const t = state.tasks.find(x=>x.id===li.dataset.id); if(!t) return;
+    if(li.querySelector(".cd").checked){ t.done = true; t.doneOn = dk; }
+    else if(li.querySelector(".cw").value==="drop") state.tasks = state.tasks.filter(x=>x!==t);
+    else { t.date = tk; moved++; }
+  });
+  await save("tasks"); renderAll();
+  $("checkin").classList.add("hidden");
+  logSleep(moved ? `Moved ${moved} to tomorrow.` : "");
+};
+async function logSleep(extra){
   const now = Date.now();
   const last = state.sleepLog[state.sleepLog.length-1];
   if(last && now-last < 30*60e3) state.sleepLog[state.sleepLog.length-1] = now; else state.sleepLog.push(now);
   await save("sleepLog");
-  openSleep(`Logged ${fmt(logical(now).mins)}. Good night 🌙`);
-};
+  openSleep(`Logged ${fmt(logical(now).mins)}. ${extra ? extra+" " : ""}Good night 🌙`);
+}
 function openSleep(msg){
   const log = state.sleepLog.slice().reverse();
   $("sleepMsg").textContent = msg || "";
@@ -721,7 +924,11 @@ $("sleepList").addEventListener("click", async e=>{
 $("closeSleep").onclick = ()=>$("sleepModal").classList.add("hidden");
 
 // ===== Lock-in mode =====
-let timer = {end:0, remaining:25*60e3, running:false};
+// The session lives in storage ("session"), not in this page, so it keeps running while you work in
+// other tabs. The background script runs the end-of-session alarm, the toolbar badge (minutes left),
+// BlockSite, and the "Session done" notification. Every Lock In tab shows the same session.
+let timer = {end:0, remaining:25*60e3, running:false, used:false, segStart:0, subject:"Other"};
+const saveSession = ()=> store.set("session", timer);
 // Session lengths on the slider: 5-min steps up to an hour, then 15-min steps up to 5 hours
 const FOCUS_STEPS = [...Array.from({length:12},(_,i)=>5*(i+1)), ...Array.from({length:16},(_,i)=>75+15*i)];   // 5…60, 75…300
 const fmtLen = (m)=> m<60 ? `${m} min` : `${Math.floor(m/60)} hr${m%60 ? ` ${m%60} min` : ""}`;
@@ -733,7 +940,8 @@ function syncFocusSlider(){
 async function setFocusLen(i){
   i = Math.max(0, Math.min(FOCUS_STEPS.length-1, i));
   state.focusMin = FOCUS_STEPS[i]; $("focusSlider").value = i; $("focusLabel").textContent = fmtLen(state.focusMin);
-  startTimer(state.focusMin);                                     // restart the countdown at the new length
+  if(timer.running) startTimer(state.focusMin);                  // running: restart at the new length
+  else resetTimer(state.focusMin);                                 // paused: just set the new length
   await save("focusMin");
 }
 function topTask(){
@@ -743,45 +951,110 @@ function topTask(){
   const t = openTasks();
   return (cur && t.find(x=>x.subject===cur.subj)) || t[0] || null;
 }
-function applyDim(){ $("lockInner").style.filter = `brightness(${state.dim/100})`; $("dimSlider").value = state.dim; }
+function applyDim(){
+  // Text brightness (Lock in settings, bottom-right ⚙︎)
+  const tx = state.lockText ?? 100;
+  $("lockInner").style.opacity = (tx/100).toFixed(2);
+  $("textSlider").value = tx; $("textVal").textContent = tx + "%";
+}
 function openLock(){
   const {cur} = currentBlock();
   $("lockTitle").textContent = cur ? cur.what : "Focus session";
   const t = topTask(); $("lockTask").textContent = t ? "→ "+t.text : "Pick ONE thing and do only that.";
-  $("lockTip").textContent = tipFor(cur && cur.subj) || tipFor(t && t.subject) || "";
-  $("lockTip").style.display = $("lockTip").textContent ? "" : "none";
   applyDim();
   $("lockOverlay").classList.remove("hidden");
-  document.documentElement.requestFullscreen?.().catch(()=>{});
   syncFocusSlider();
-  if(!timer.running) startTimer(state.focusMin || 25);
+  if(!timer.running && !timer.used) resetTimer(state.focusMin || 25);   // opens paused — press ▶ to start (after a finished session it shows "Break")
+  setPlayLabel(); tickTimer();
 }
+// Minimize: hide the big timer and go work — the session keeps running
 function closeLock(){
   $("lockOverlay").classList.add("hidden");
   if(document.fullscreenElement) document.exitFullscreen().catch(()=>{});
-  document.title = "New Tab";
+  document.title = "New Tab"; renderSessPill();
 }
-function startTimer(min){ timer = {remaining:min*60e3, end:Date.now()+min*60e3, running:true}; $("lockPause").textContent="Pause"; document.title="New Tab"; }
+async function endSession(){
+  commitFocus();
+  timer = {end:0, remaining:(state.focusMin||25)*60e3, running:false, used:false, segStart:0, subject:"Other"};
+  await saveSession(); closeLock();
+}
+function startTimer(min){
+  commitFocus();
+  timer = {remaining:min*60e3, end:Date.now()+min*60e3, running:true, used:true, segStart:Date.now(), subject:focusSubject()};
+  saveSession(); setPlayLabel(); document.title = "New Tab";
+}
+function resetTimer(min){ timer = {...timer, remaining:min*60e3, end:0, running:false, used:false, segStart:0}; saveSession(); setPlayLabel(); tickTimer(); }
+function setPlayLabel(){
+  const b = $("lockPause");
+  b.textContent = timer.running ? "⏸ Pause" : timer.used && timer.remaining>0 ? "▶ Resume" : "▶ Start";
+  b.className = timer.running ? "ghost" : "primary";
+}
+// ===== Focus stats: minutes the timer actually ran =====
+function focusSubject(){
+  const {cur} = currentBlock(), t = topTask();
+  if(cur && CLASSES.some(c=>c.name===cur.subj)) return cur.subj;
+  return (t && t.subject) || "Other";
+}
+function commitFocus(){
+  if(!timer.running || !timer.segStart) return;
+  const mins = (Math.min(Date.now(), timer.end) - timer.segStart)/60e3;
+  timer.segStart = Date.now(); saveSession();          // the background reads this when time runs out
+  if(mins < 0.05) return;
+  const {dk} = logical(), r = state.focusLog[dk] = state.focusLog[dk] || {m:0, s:{}};
+  r.m += mins; const sj = timer.subject || "Other"; r.s[sj] = (r.s[sj]||0) + mins;
+  save("focusLog"); renderFocus();
+}
+const liveFocusMins = ()=> timer.running && timer.segStart ? Math.max(0, (Math.min(Date.now(), timer.end) - timer.segStart)/60e3) : 0;
+// ===== BlockSite on while a session runs (the background script does the switching) =====
+const sendBg = (msg)=> new Promise(res=>{ try{ chrome.runtime.sendMessage(msg, r=>{ void chrome.runtime.lastError; res(r||{}); }); }catch(e){ res({}); } });
+const timeLeft = ()=> timer.running ? Math.max(0, timer.end-Date.now()) : timer.remaining;
+const fmtClock = (ms)=>{ const s = Math.ceil(ms/1000), hh = Math.floor(s/3600), mm = Math.floor(s/60)%60, ss = s%60; return hh ? `${hh}:${pad(mm)}:${pad(ss)}` : `${pad(mm)}:${pad(ss)}`; };
 function tickTimer(){
+  renderSessPill();
   if($("lockOverlay").classList.contains("hidden")) return;
-  const ms = timer.running ? Math.max(0, timer.end-Date.now()) : timer.remaining;
-  const s = Math.floor(ms/1000), hh = Math.floor(s/3600), mm = Math.floor(s/60)%60, ss = s%60;
-  $("lockTimer").textContent = hh ? `${hh}:${pad(mm)}:${pad(ss)}` : `${pad(mm)}:${pad(ss)}`;
-  if(timer.running && ms===0){ timer.running=false; timer.remaining=0; $("lockTimer").textContent="Break ☕"; document.title="⏰ Break time"; }
+  const ms = timeLeft();
+  if(timer.used && ms===0){ $("lockTimer").textContent = "Break ☕"; document.title = "⏰ Break time"; }
+  else $("lockTimer").textContent = fmtClock(ms);
+  setPlayLabel();
 }
+// Small "Locked in · 18:42" pill in the corner of Lock In while a session is going and the big timer is hidden
+function renderSessPill(){
+  const p = $("sessPill"), show = timer.used && $("lockOverlay").classList.contains("hidden");
+  p.classList.toggle("hidden", !show);
+  if(!show) return;
+  const ms = timeLeft();
+  p.innerHTML = ms===0 ? "☕ Session done · <b>take a break</b>" : `${timer.running ? "🔒" : "⏸"} ${timer.running ? "Locked in" : "Paused"} · <b>${fmtClock(ms)}</b>`;
+}
+$("sessPill").onclick = openLock;
 $("lockBtn").onclick = openLock;
 $("lockExit").onclick = closeLock;
-$("dimSlider").addEventListener("input", async e=>{ state.dim=+e.target.value; applyDim(); await save("dim"); });
+$("lockEnd").onclick = endSession;
+$("lockFull").onclick = ()=>{ if(document.fullscreenElement) document.exitFullscreen().catch(()=>{}); else document.documentElement.requestFullscreen?.().catch(()=>{}); };
+$("textSlider").addEventListener("input", e=>{ state.lockText = +e.target.value; applyDim(); });
+$("textSlider").addEventListener("change", ()=>save("lockText"));
+
 $("focusSlider").addEventListener("input", e=>setFocusLen(+e.target.value));
 $("focusSlider").addEventListener("wheel", e=>{ e.preventDefault(); setFocusLen(+$("focusSlider").value + (e.deltaY>0 ? -1 : 1)); }, {passive:false});
+document.addEventListener("keydown", e=>{                       // Space = play / pause while locked in
+  if(e.code!=="Space" || $("lockOverlay").classList.contains("hidden")) return;
+  if(e.target.closest && e.target.closest("input,textarea,select,button")) return;
+  e.preventDefault(); $("lockPause").click();
+});
 $("lockPause").onclick = ()=>{
-  if(timer.running){ timer.remaining=Math.max(0,timer.end-Date.now()); timer.running=false; $("lockPause").textContent="Resume"; }
-  else { timer.end=Date.now()+timer.remaining; timer.running=true; $("lockPause").textContent="Pause"; }
+  if(timer.running){ commitFocus(); timer.remaining = Math.max(0, timer.end-Date.now()); timer.running = false; timer.segStart = 0; saveSession(); }
+  else if(timer.remaining<=0) return startTimer(state.focusMin || 25);    // after a finished session: start a new one
+  else { timer.end = Date.now()+timer.remaining; timer.running = true; timer.used = true; timer.segStart = Date.now(); timer.subject = focusSubject(); saveSession(); }
+  setPlayLabel(); tickTimer();
 };
 $("lockDone").onclick = async ()=>{
   const t = topTask(); if(t){ t.done=true; t.doneOn=logical().dk; await save("tasks"); renderAll(); }
   const n = topTask(); $("lockTask").textContent = n ? "→ "+n.text : "All tasks done. 🎉";
 };
+// another Lock In tab (or the background, when time's up) changed the session
+function sessionFromStorage(s){
+  if(!s) return;
+  timer = s; setPlayLabel(); tickTimer(); renderFocus();
+}
 
 // ===== Accent color =====
 const PRESETS = ["#ff1b2d","#fa1e4e","#ff5fa2","#a970ff","#7c9cff","#3fd0ff","#2ad4b0","#5ee0a8","#b6f35c","#ffd24a","#ff9f43","#e8eaf0"];
@@ -801,7 +1074,12 @@ async function setAccent(c){ state.accent=c; applyAccent(); await save("accent")
 $("swatches").addEventListener("click", e=>{ const c=e.target.dataset.c; if(c) setAccent(c); });
 $("customColor").addEventListener("input", e=>setAccent(e.target.value));
 // keep all open tabs in sync when you change color/tasks in one
-if(hasChrome && chrome.storage.onChanged) chrome.storage.onChanged.addListener(async (ch)=>{ await load(); applyClasses(); applyAccent(); applyTheme(); if(ch.bg||ch.wall||ch.wallDim||ch.wallBw) applyBg(); renderAll(); });
+if(hasChrome && chrome.storage.onChanged) chrome.storage.onChanged.addListener(async (ch)=>{
+  if(ch.captureQueue && (ch.captureQueue.newValue||[]).length){ processCaptures(); return; }
+  if(ch.session) sessionFromStorage(ch.session.newValue);
+  if(Object.keys(ch).every(k=>k==="syncLease" || k==="captureQueue" || k==="session")) return;      // bookkeeping only
+  if(document.hidden){ staleTab = true; return; }                                  // catch up when you look at this tab
+  await load(); applyClasses(); applyAccent(); applyTheme(); if(ch.bg||ch.wall||ch.wallDim||ch.wallBw) applyBg(); renderAll(); });
 
 // ===== Search bar (cursor is put here on every new tab) =====
 // Search history: what you've searched from this bar (kept only in this browser). Up to 5 matches show as you type.
@@ -1059,7 +1337,7 @@ function dim(){}
 let wallShown = "";
 function applyBg(){
   const blank = state.bg==="blank", custom = state.bg==="custom" && !!state.wall;
-  document.body.classList.toggle("no-art", blank);
+  document.body.classList.toggle("no-art", blank); document.documentElement.classList.remove("no-art-early");
   document.body.classList.toggle("has-wall", custom);
   const w = $("wall"), wi = $("wallImg");
   if(custom && wallShown!==state.wall){ wi.style.backgroundImage = `url("${state.wall}")`; wallShown = state.wall; }
@@ -1209,7 +1487,7 @@ $("suggestSeg").addEventListener("click", async e=>{
 });
 function updateHistCount(){ const n = (state.searchHist||[]).length; $("histCount").textContent = n ? `${n} saved` : "Empty"; }
 $("clearHist").onclick = async ()=>{ state.searchHist = []; await save("searchHist"); updateHistCount(); closeHist(); };
-function openSettings(section){ updateHistCount(); applySuggestToggle(); applyBg(); applyTheme(); applyHomeSettings(); renderClassRows(); renderCatRows(); $("todoUrl").value = state.todoUrl; $("tasksUrl").value = state.tasksUrl; $("icalUrls").value = state.icalUrls.join("\n"); $("settingsMsg").textContent=""; $("settings").classList.remove("hidden");
+function openSettings(section){ applyShortcutNote(); updateHistCount(); applySuggestToggle(); applyBg(); applyTheme(); applyBlockSettings(); applyHomeSettings(); renderClassRows(); renderCatRows(); $("todoUrl").value = state.todoUrl; $("tasksUrl").value = state.tasksUrl; $("icalUrls").value = state.icalUrls.join("\n"); $("settingsMsg").textContent=""; $("settings").classList.remove("hidden");
   if(typeof section==="string" && $(section)) requestAnimationFrame(()=>$(section).scrollIntoView({block:"start"})); }
 $("settingsBtn").onclick = ()=>openSettings();
 $("closeSettings").onclick = $("closeSettingsX").onclick = ()=>$("settings").classList.add("hidden");
@@ -1314,6 +1592,176 @@ $("skillList").addEventListener("focusout", async e=>{
   clearTimeout(skillSaveTimer); await save("skills"); setTimeout(renderSkills, 0);
 });
 
+
+// ===== This week: how loaded each of the next 7 days is =====
+function renderWeek(){
+  const base = logical().date, items = upcomingItems(true).filter(x=>x.date);
+  let busiest = null;
+  const cells = [];
+  for(let i=0;i<7;i++){
+    const d = new Date(base); d.setDate(d.getDate()+i);
+    const k = ymd(d);
+    const its = items.filter(x=>ymd(x.date)===k);
+    const tests = its.filter(x=>isTestTitle(x.title));
+    const tasks = i===0 ? openTasks().length : state.tasks.filter(t=>!t.done && t.date===k).length;
+    const load = tests.length*3 + (its.length-tests.length)*1.5 + tasks*0.5;
+    const lvl = load===0 ? "free" : load<3 ? "light" : load<6 ? "medium" : "heavy";
+    if(load>0 && (!busiest || load>busiest.load)) busiest = {load, d, tests:tests.length, n:its.length};
+    const parts = [tests.length ? `${tests.length} test${tests.length>1?"s":""}` : "", (its.length-tests.length) ? `${its.length-tests.length} due` : "", tasks ? `${tasks} task${tasks>1?"s":""}` : ""].filter(Boolean);
+    const tip = its.map(x=>"• "+x.title).join("\n") || "Nothing due";
+    cells.push(`<button class="wk ${lvl} ${i===0?"today":""}" data-k="${k}" title="${esc(tip)}">
+      <span class="wd">${i===0 ? "Today" : d.toLocaleDateString(undefined,{weekday:"short"})}</span>
+      <span class="wn">${d.getDate()}</span>
+      <span class="wbar"><i style="width:${Math.min(100, load/8*100)}%"></i></span>
+      <span class="wc">${parts.join(" · ") || "Free"}</span></button>`);
+  }
+  $("weekStrip").innerHTML = cells.join("");
+  $("weekNote").textContent = busiest && busiest.load>=3 ? `Busiest: ${busiest.d.toLocaleDateString(undefined,{weekday:"long"})}${busiest.tests ? ` (${busiest.tests} test${busiest.tests>1?"s":""})` : ""}. Get ahead before then.` : "Light week so far.";
+}
+$("weekStrip").addEventListener("click", e=>{
+  const b = e.target.closest(".wk"); if(!b) return;
+  const [y,m] = b.dataset.k.split("-").map(Number);
+  calView = {y, m:m-1}; calUserMoved = true; calSel = b.dataset.k; renderUpcoming();
+  $("calGrid").scrollIntoView({behavior:"smooth", block:"center"});
+});
+
+// ===== Focus card =====
+function renderFocus(){
+  const base = logical().date, days = [];
+  for(let i=6;i>=0;i--){ const d = new Date(base); d.setDate(d.getDate()-i); days.push({d, r:state.focusLog[ymd(d)] || {m:0, s:{}}}); }
+  const live = liveFocusMins();
+  const today = days[6].r.m + live, week = days.reduce((a,x)=>a+x.r.m, 0) + live;
+  // streak: days in a row with 20+ focused minutes (today counts once you hit 20)
+  let streak = 0; const d = new Date(base);
+  if((state.focusLog[ymd(d)]||{m:0}).m < 20) d.setDate(d.getDate()-1);
+  while((state.focusLog[ymd(d)]||{m:0}).m >= 20){ streak++; d.setDate(d.getDate()-1); }
+  $("focusStreak").textContent = streak ? `🔥 ${streak} day${streak>1?"s":""}` : "";
+  const f = (m)=> m<1 ? "0 min" : fmtLen(Math.round(m));
+  $("focusStats").innerHTML = `<div><b>${f(today)}</b>today</div><div><b>${f(week)}</b>last 7 days</div><div><b>${streak}</b>day streak</div>`;
+  const max = Math.max(60, ...days.map(x=>x.r.m));
+  $("focusChart").innerHTML = days.map((x,i)=>`<div class="fc-col" title="${f(x.r.m)}"><div class="fc-bar" style="height:${x.r.m/max*100}%"></div><span>${i===6?"Today":x.d.toLocaleDateString(undefined,{weekday:"narrow"})}</span></div>`).join("");
+  const subj = {}; days.forEach(x=>Object.entries(x.r.s||{}).forEach(([k,v])=>subj[k]=(subj[k]||0)+v));
+  const top = Object.entries(subj).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  const bigs = CLASSES.filter(c=>c.level==="big").map(c=>c.name).filter(n=>!subj[n] || subj[n] < 30);
+  $("focusSubjects").innerHTML = top.length
+    ? top.map(([k,v])=>`<div class="fs-row"><span>${esc(k)}</span><span class="fs-bar"><i style="width:${v/top[0][1]*100}%"></i></span><b>${f(v)}</b></div>`).join("")
+      + (bigs.length ? `<div class="muted small" style="margin-top:6px">Under 30 min this week: ${bigs.map(esc).join(", ")}</div>` : "")
+    : `<div class="muted small">Hit <b>Lock in</b> to start a focus session. Your minutes show up here.</div>`;
+}
+
+// ===== Settings: During Lock in =====
+async function applyBlockSettings(){
+  document.querySelectorAll("#blockSeg [data-b]").forEach(b=>b.classList.toggle("on", (b.dataset.b==="on") === !!state.blockSite));
+  if(!state.blockSite){ $("blockNote").textContent = "Lock In can switch your BlockSite extension on just for focus sessions."; return; }
+  const r = await sendBg({type:"findBlockSite"});
+  $("blockNote").innerHTML = r.found
+    ? `Found <b>${esc(r.name)}</b> ✓. Keep it switched <b>off</b> on your extensions page. Lock In turns it on when a session starts and off when it ends or you pause.`
+    : "BlockSite isn't installed in this browser. Add it from your browser's extension store, then come back here.";
+}
+$("blockSeg").addEventListener("click", async e=>{ const b = e.target.closest("[data-b]"); if(!b) return;
+  if(b.dataset.b==="on"){                                         // ask for "manage extensions" only if you use this
+    const ok = await new Promise(r=>{ try{ chrome.permissions.request({permissions:["management"]}, g=>r(!!g)); }catch(err){ r(false); } });
+    if(!ok){ $("blockNote").textContent = "Lock In needs permission to switch BlockSite on and off. Click On again and choose Allow."; return; }
+  }
+  state.blockSite = b.dataset.b==="on"; await save("blockSite"); if(!state.blockSite) sendBg({type:"focusStop"}); applyBlockSettings(); });
+
+// ===== Sync once for all tabs: a short shared "lease" so two Lock In tabs never fetch the same thing at once =====
+const TAB_ID = Math.random().toString(36).slice(2);
+let staleTab = false;
+async function syncAll(){
+  if(hasChrome){
+    const lease = await store.get("syncLease");
+    if(lease && lease.tab!==TAB_ID && lease.until > Date.now()) return;   // another tab is syncing right now
+    await store.set("syncLease", {tab:TAB_ID, until:Date.now()+45e3});
+  }
+  try{ await Promise.allSettled([syncTodo(false), syncTasks(false), syncCalendar(false), syncDueItems()]); }
+  finally{ if(hasChrome) store.set("syncLease", {tab:TAB_ID, until:0}); }
+}
+
+// ===== Quick add (⌘B / Ctrl+B anywhere): tasks typed on other pages wait in a queue until Lock In picks them up =====
+let capBusy = false;
+async function processCaptures(){
+  if(capBusy || !hasChrome) return; capBusy = true;
+  try{
+    const q = (await store.get("captureQueue")) || [];
+    if(!q.length) return;
+    await store.set("captureQueue", []);
+    state.tasks = (await store.get("tasks")) || state.tasks;
+    const {dk} = logical();
+    for(const c of q){
+      if(state.tasks.some(t=>t.id===c.id)) continue;
+      const p = parseTask(c.text);
+      state.tasks.push({id:c.id, text:p.text, subject:detectSubject(p.text), date:dk, done:false, from:p.from, to:p.to});
+    }
+    await save("tasks"); renderAll();
+  } finally { capBusy = false; }
+}
+if(hasChrome && chrome.runtime.onMessage) chrome.runtime.onMessage.addListener(msg=>{
+  if(msg && msg.type==="focusTaskBox"){ reveal(); showTab("tasks"); $("taskInput").scrollIntoView({block:"center"}); $("taskInput").focus(); }
+});
+async function applyShortcutNote(){
+  try{
+    const c = (await chrome.commands.getAll()).find(x=>x.name==="quick-capture");
+    const isMac = /Mac/i.test(navigator.platform);
+    $("capKey").textContent = c && c.shortcut ? c.shortcut : "not set";
+    $("capNote").textContent = c && c.shortcut ? "" : `Another extension may be using ${isMac ? "⌘B" : "Ctrl+B"}. Pick a different key on the shortcuts page.`;
+  }catch(e){}
+}
+$("capChange").onclick = (e)=>{ e.preventDefault(); const opera = /OPR\//.test(navigator.userAgent); chrome.tabs.create({url: opera ? "opera://extensions/shortcuts" : "chrome://extensions/shortcuts"}); };
+
+// ===== Projects: break a big thing into steps with mini-deadlines =====
+const PROJECT_STEPS = {
+  competition:[["Read the rules and rubric",.12],["Research and gather info",.32],["Build or write your materials",.62],["Practice with someone",.85],["Final polish and run-through",1]],
+  build:[["Research and list requirements",.15],["Sketch or CAD the design",.35],["Build or print it",.65],["Test and fix problems",.85],["Write-up and presentation",1]],
+  essay:[["Pick a topic and research",.2],["Outline your argument",.35],["Write the first draft",.65],["Revise and get feedback",.88],["Final check and submit",1]],
+  presentation:[["Research the topic",.25],["Outline or script",.45],["Make the slides",.7],["Practice it twice",.9],["Final run-through",1]],
+  other:[["Plan it out",.15],["First half",.5],["Second half",.8],["Review it",.92],["Finish and turn in",1]],
+};
+function planSteps(type, dueK){
+  const {dk} = logical();
+  const span = Math.max(0, daysFrom(logical().date, dueK) - 1);       // finish a day early
+  return PROJECT_STEPS[type].map(([t, f])=>({t, date: addDays(dk, Math.max(0, Math.round(span*f))), done:false}));
+}
+function renderProjPreview(){
+  const due = $("projDue").value, name = $("projName").value.trim();
+  if(!due){ $("projPreview").innerHTML = ""; return; }
+  if(daysFrom(logical().date, due) < 1){ $("projPreview").innerHTML = `<li class="muted">Pick a due date after today.</li>`; return; }
+  $("projPreview").innerHTML = planSteps($("projType").value, due).map(s=>`<li><b>${shortDay(s.date)}</b> · ${esc(s.t)}</li>`).join("")
+    + `<li class="muted">Due ${shortDay(due)}${name ? ` · ${esc(name)}` : ""}</li>`;
+}
+function renderProjList(){
+  const ps = state.projects||[];
+  $("projList").innerHTML = ps.length ? ps.map(p=>{
+    const done = p.steps.filter(s=>s.done).length;
+    return `<div class="proj-row" data-id="${p.id}"><div class="grow"><div><b>${esc(p.name)}</b> <span class="muted small">due ${shortDay(p.due)}</span></div>
+      <div class="proj-steps">${p.steps.map((s,i)=>`<label class="small ${s.done?"done":""}"><input type="checkbox" data-i="${i}" ${s.done?"checked":""}> ${shortDay(s.date).split(",")[0]}: ${esc(s.t)}</label>`).join("")}</div></div>
+      <span class="pill">${done}/${p.steps.length}</span><button class="x" title="Delete project">✕</button></div>`;
+  }).join("") : `<div class="muted small">No projects yet.</div>`;
+}
+$("projBtn").onclick = ()=>{ $("projModal").classList.remove("hidden"); if(!$("projDue").value){ $("projDue").value = addDays(logical().dk, 14); } renderProjPreview(); renderProjList(); $("projName").focus(); };
+$("projClose").onclick = ()=>$("projModal").classList.add("hidden");
+["projName","projDue","projType"].forEach(id=>$(id).addEventListener("input", renderProjPreview));
+$("projType").addEventListener("change", renderProjPreview);
+$("projForm").addEventListener("submit", async e=>{
+  e.preventDefault();
+  const name = $("projName").value.trim(), due = $("projDue").value;
+  if(!name || !due || daysFrom(logical().date, due) < 1) return renderProjPreview();
+  const type = $("projType").value;
+  state.projects = [...(state.projects||[]), {id:Math.random().toString(36).slice(2), name, type, due, subject:detectSubject(name), steps:planSteps(type, due)}];
+  await save("projects");
+  $("projName").value = ""; renderProjPreview(); renderProjList(); renderAll();
+});
+$("projList").addEventListener("change", async e=>{
+  const row = e.target.closest(".proj-row"); if(!row || !e.target.dataset.i) return;
+  const p = state.projects.find(x=>x.id===row.dataset.id); p.steps[+e.target.dataset.i].done = e.target.checked;
+  await save("projects"); renderProjList(); renderAll();
+});
+$("projList").addEventListener("click", async e=>{
+  const row = e.target.closest(".proj-row"); if(!row || !e.target.matches(".x")) return;
+  const p = state.projects.find(x=>x.id===row.dataset.id);
+  state.projects = state.projects.filter(x=>x!==p); await save("projects"); renderProjList(); renderAll();
+  toast(`Deleted “${p.name}”`, "", async ()=>{ state.projects = [...state.projects, p]; await save("projects"); renderProjList(); renderAll(); });
+});
 
 // ===== Existing installs (from before the setup tour): keep everything working, no tour =====
 function migrateOldInstall(){
@@ -1440,7 +1888,7 @@ $("tourNext").onclick = ()=>{ tourReadRows(); if(TOUR_STEPS[tour.step]==="done")
 $("tourBack").onclick = ()=>{ tourReadRows(); tour.step = Math.max(0, tour.step-1); renderTour(); };
 $("tourSkip").onclick = ()=>finishTour(false);
 
-function renderAll(){ renderNow(); renderSchedule(); renderTasks(); renderSkills(); renderUpcoming(); renderNotes(); }
+function renderAll(){ renderNow(); renderSchedule(); renderTasks(); renderSkills(); renderUpcoming(); renderNotes(); renderWeek(); renderFocus(); }
 (async function(){
   await load();
   showHints = !state.hintsSeen;
@@ -1448,15 +1896,29 @@ function renderAll(){ renderNow(); renderSchedule(); renderTasks(); renderSkills
   if(!state.setupDone && !Array.isArray(state.classes)) state.classes = [];     // brand-new: no preset classes, the tour adds yours
   applyClasses(); applyBg(); applyTheme();
   focusSearch();
-  // heading font loads in the background so it never slows the page down
-  const f = document.createElement("link"); f.rel = "stylesheet";
-  f.href = "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&display=swap";
-  document.head.appendChild(f);
-  checkForUpdate();
-  applyAccent(); renderAll();
+  sessionFromStorage(await store.get("session"));
+  applyAccent(); renderAll(); showTab(state.taskTab==="sugg" ? "sugg" : "tasks");
   if(!state.setupDone) openTour();                                       // first time ever: the setup tour
-  syncTodo(false); syncTasks(false); syncCalendar(false); syncDueItems();
-  setInterval(()=>{ renderNow(); tickTimer(); }, 1000);
-  setInterval(()=>{ renderSchedule(); if(!calUserMoved) renderUpcoming(); }, 60e3);   // calendar rolls to the new month on its own
-  setInterval(()=>{ syncTodo(false); syncTasks(false); syncCalendar(false); syncDueItems(); }, 3*60e3);
+  // Everything that isn't needed to type waits until the page is idle (or you start scrolling):
+  // syncing with Google, the heading font, the update check.
+  let lateDone = false;
+  const late = ()=>{
+    if(lateDone) return; lateDone = true;
+    const f = document.createElement("link"); f.rel = "stylesheet";
+    f.href = "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&display=swap";
+    document.head.appendChild(f);
+    checkForUpdate(); syncAll(); processCaptures();
+  };
+  (window.requestIdleCallback || ((fn)=>setTimeout(fn, 800)))(late, {timeout:1500});
+  window.addEventListener("scroll", late, {once:true, passive:true});
+  // Tabs in the background do nothing: no clock ticks, no syncing. The tab you're looking at does the work,
+  // and only one tab syncs at a time (the others just get the new data through storage).
+  setInterval(()=>{ if(!document.hidden){ renderNow(); tickTimer(); } }, 1000);
+  setInterval(()=>{ if(!document.hidden){ renderSchedule(); if(!calUserMoved) renderUpcoming(); } }, 60e3);
+  setInterval(()=>{ if(!document.hidden) syncAll(); }, 3*60e3);
+  document.addEventListener("visibilitychange", async ()=>{
+    if(document.hidden) return;
+    if(staleTab){ staleTab = false; await load(); applyClasses(); applyAccent(); applyTheme(); applyBg(); }
+    renderAll(); syncAll();
+  });
 })();
