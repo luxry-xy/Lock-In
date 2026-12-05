@@ -669,7 +669,7 @@ function renderUpcoming(anim){
   renderCalDay(byDay);
   // status line
   const bits = [];
-  if(!state.todoUrl && !state.tasksUrl){ $("calStatus").innerHTML = showHints ? `<a href="#" id="connectLink">Connect your To-do calendar</a> to fill this in.` : ""; const cl = $("connectLink"); if(cl) cl.onclick = (e)=>{ e.preventDefault(); openSettings(); }; return; }
+  if(!state.todoUrl && !state.tasksUrl){ $("calStatus").innerHTML = showHints ? `<a href="#" id="connectLink">Connect your To-do calendar</a> to fill this in.` : ""; const cl = $("connectLink"); if(cl) cl.onclick = (e)=>{ e.preventDefault(); openSettings("todoUrl"); }; return; }
   if(state.todoUrl) bits.push(state.todoError ? "To-do calendar sync issue: "+state.todoError : state.todoAt ? `Synced ${new Date(state.todoAt).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}` : "Syncing…");
   if(state.tasksUrl && state.gtasksError) bits.push("Google Tasks: using the last list it got");
   $("calStatus").textContent = bits.join(" · ");
@@ -1505,7 +1505,9 @@ $("suggestSeg").addEventListener("click", async e=>{
 function updateHistCount(){ const n = (state.searchHist||[]).length; $("histCount").textContent = n ? `${n} saved` : "Empty"; }
 $("clearHist").onclick = async ()=>{ state.searchHist = []; await save("searchHist"); updateHistCount(); closeHist(); };
 function openSettings(section){ if(typeof SettingsUI!=="undefined") SettingsUI.build(); applyHoleTheme(); applyShortcutNote(); updateHistCount(); applySuggestToggle(); applyBg(); applyTheme(); applyBlockSettings(); applyHomeSettings(); renderClassRows(); renderCatRows(); $("todoUrl").value = state.todoUrl; $("tasksUrl").value = state.tasksUrl; $("icalUrls").value = state.icalUrls.join("\n"); $("settingsMsg").textContent=""; $("settings").classList.remove("hidden");
-  if(typeof section==="string" && $(section)){ if(typeof SettingsUI!=="undefined") SettingsUI.reveal($(section)); requestAnimationFrame(()=>$(section).scrollIntoView({block:"start"})); } }
+  if(typeof section==="string" && $(section)){                     // jump straight to one setting
+    const el = $(section); if(typeof SettingsUI!=="undefined") SettingsUI.reveal(el);
+    requestAnimationFrame(()=>{ (el.closest(".set-card") || el).scrollIntoView({block:"start"}); if(el.matches("input,textarea")) el.focus({preventScroll:true}); }); } }
 $("settingsBtn").onclick = ()=>openSettings();
 $("closeSettings").onclick = $("closeSettingsX").onclick = ()=>$("settings").classList.add("hidden");
 $("copyScript").onclick = async ()=>{
