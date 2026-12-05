@@ -37,7 +37,7 @@ Laksh's personal copy has things that must stay out of the public version unless
 - The **art images** (not ours to publish).
 - The "live sky" widget (`sky.js`), if it ever shows up.
 
-If his personal folder is available, read `~/Downloads/Lock In files/lockin-newtab/PERSONAL_ONLY.md` before porting anything from it. That file is the up-to-date list.
+If his personal folder is available, read `~/Downloads/Lock-In Project/Personal/lockin-newtab/PERSONAL_ONLY.md` before porting anything from it. That file is the up-to-date list.
 
 (The black hole **is** public now. It's in `src/orbit.js`, with an Off switch in Settings → Colors.)
 
