@@ -49,7 +49,7 @@ function setThemeVars(th){
 })();
 
 let state = { tasks:[], calDone:{}, arrival:{}, templates:{}, dayPlans:{}, sleepLog:[], accent:"#7c9cff", dim:45, lockText:100,
-              taskTab:"tasks", projects:[], reviews:[], focusLog:{}, blockSite:false,
+              taskTab:"tasks", hole:"original", projects:[], reviews:[], focusLog:{}, blockSite:false,
               bg:"art", wall:"", wallDim:35, wallBw:false, theme:{}, googleSuggest:true, hintsSeen:false, setupDone:false,
               categories:null, homeOn:null, homeBase:960, homeDays:"weekdays", focusMin:25, notes:"", noteList:[], searchHist:[], dueItems:[], classes:null, skills:[], tasksUrl:"", gtasks:null, gtasksAt:0, gtasksError:"",
               todoUrl:"", todoCache:null, todoAt:0, todoError:"", todoDone:{},
@@ -1070,7 +1070,23 @@ function applyAccent(){
   $("swatches").innerHTML = (SYS_OK?`<button class="sys ${state.accent==="system"?"on":""}" data-c="system" title="Match my system accent color"></button>`:"")
     + PRESETS.map(c=>`<button style="background:${c}" class="${state.accent===c?"on":""}" data-c="${c}" title="${c}"></button>`).join("");
 }
-async function setAccent(c){ state.accent=c; applyAccent(); await save("accent"); }
+async function setAccent(c){ state.accent=c; applyAccent(); await save("accent"); applyHoleTheme(); }
+// ===== Black hole under Notes: original pink/purple, built from your accent color, or hidden =====
+function holeThemeColor(){
+  if(state.hole!=="theme") return null;
+  const d = document.createElement("div"); d.style.color = "var(--accent)"; document.body.appendChild(d);
+  const m = getComputedStyle(d).color.match(/[\d.]+/g); d.remove();
+  return m ? m.slice(0,3).map(v=>Math.round(+v)) : null;
+}
+function applyHoleTheme(){
+  const mode = state.hole || "original";
+  document.querySelectorAll("#holeSeg [data-hole]").forEach(b=>b.classList.toggle("on", b.dataset.hole===mode));
+  $("orbitCard").style.display = mode==="off" ? "none" : "";
+  const rgb = holeThemeColor();
+  try{ localStorage.setItem("lockin-hole", rgb ? JSON.stringify(rgb) : ""); }catch(e){}   // so the next tab starts in these colors
+  if(typeof OrbitScene!=="undefined") OrbitScene.setTheme(rgb);
+}
+$("holeSeg").addEventListener("click", async e=>{ const b = e.target.closest("[data-hole]"); if(!b) return; state.hole = b.dataset.hole; await save("hole"); applyHoleTheme(); });
 $("swatches").addEventListener("click", e=>{ const c=e.target.dataset.c; if(c) setAccent(c); });
 $("customColor").addEventListener("input", e=>setAccent(e.target.value));
 // keep all open tabs in sync when you change color/tasks in one
@@ -1079,7 +1095,7 @@ if(hasChrome && chrome.storage.onChanged) chrome.storage.onChanged.addListener(a
   if(ch.session) sessionFromStorage(ch.session.newValue);
   if(Object.keys(ch).every(k=>k==="syncLease" || k==="captureQueue" || k==="session")) return;      // bookkeeping only
   if(document.hidden){ staleTab = true; return; }                                  // catch up when you look at this tab
-  await load(); applyClasses(); applyAccent(); applyTheme(); if(ch.bg||ch.wall||ch.wallDim||ch.wallBw) applyBg(); renderAll(); });
+  await load(); applyClasses(); applyAccent(); applyTheme(); if(ch.bg||ch.wall||ch.wallDim||ch.wallBw) applyBg(); if(ch.hole||ch.accent) applyHoleTheme(); renderAll(); });
 
 // ===== Search bar (cursor is put here on every new tab) =====
 // Search history: what you've searched from this bar (kept only in this browser). Up to 5 matches show as you type.
@@ -1487,7 +1503,7 @@ $("suggestSeg").addEventListener("click", async e=>{
 });
 function updateHistCount(){ const n = (state.searchHist||[]).length; $("histCount").textContent = n ? `${n} saved` : "Empty"; }
 $("clearHist").onclick = async ()=>{ state.searchHist = []; await save("searchHist"); updateHistCount(); closeHist(); };
-function openSettings(section){ applyShortcutNote(); updateHistCount(); applySuggestToggle(); applyBg(); applyTheme(); applyBlockSettings(); applyHomeSettings(); renderClassRows(); renderCatRows(); $("todoUrl").value = state.todoUrl; $("tasksUrl").value = state.tasksUrl; $("icalUrls").value = state.icalUrls.join("\n"); $("settingsMsg").textContent=""; $("settings").classList.remove("hidden");
+function openSettings(section){ applyHoleTheme(); applyShortcutNote(); updateHistCount(); applySuggestToggle(); applyBg(); applyTheme(); applyBlockSettings(); applyHomeSettings(); renderClassRows(); renderCatRows(); $("todoUrl").value = state.todoUrl; $("tasksUrl").value = state.tasksUrl; $("icalUrls").value = state.icalUrls.join("\n"); $("settingsMsg").textContent=""; $("settings").classList.remove("hidden");
   if(typeof section==="string" && $(section)) requestAnimationFrame(()=>$(section).scrollIntoView({block:"start"})); }
 $("settingsBtn").onclick = ()=>openSettings();
 $("closeSettings").onclick = $("closeSettingsX").onclick = ()=>$("settings").classList.add("hidden");
@@ -1895,6 +1911,7 @@ function renderAll(){ renderNow(); renderSchedule(); renderTasks(); renderSkills
   migrateOldInstall();
   if(!state.setupDone && !Array.isArray(state.classes)) state.classes = [];     // brand-new: no preset classes, the tour adds yours
   applyClasses(); applyBg(); applyTheme();
+  applyAccent(); applyHoleTheme();                                       // black hole colors from your saved choice
   focusSearch();
   sessionFromStorage(await store.get("session"));
   applyAccent(); renderAll(); showTab(state.taskTab==="sugg" ? "sugg" : "tasks");

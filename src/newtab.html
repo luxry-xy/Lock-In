@@ -124,6 +124,8 @@
       </form>
       <ul id="noteList" class="note-list"></ul>
     </section>
+    <!-- Black hole: an animated pixel-art scene that fills the space under Notes (orbit.js). Settings → Colors → Black hole. -->
+    <section class="card orbit-card" id="orbitCard" aria-hidden="true"><canvas id="orbitCanvas"></canvas></section>
   </div>
 
   <section class="card">
@@ -260,6 +262,10 @@
     <div class="small muted">Accent</div>
     <div class="row-c wrap"><div id="swatches" class="swatches"></div>
       <label class="small muted row-c">Custom <input type="color" id="customColor"></label></div>
+    <div class="row-c seg wrap" id="holeSeg" style="margin-top:10px"><span class="small muted">Black hole</span>
+      <button class="ghost mini" data-hole="original">Original colors</button>
+      <button class="ghost mini" data-hole="theme">Match my theme</button>
+      <button class="ghost mini" data-hole="off">Off</button></div>
     <div class="theme-grid" id="themeGrid">
       <label><input type="color" data-t="text"> Text</label>
       <label><input type="color" data-t="muted"> Secondary text</label>
@@ -417,5 +423,6 @@ OUTPUT
 <script src="gtasks-script.js" defer></script>
 <script src="ical.js" defer></script>
 <script src="app.js" defer></script>
+<script src="orbit.js" defer></script>
 </body>
 </html>

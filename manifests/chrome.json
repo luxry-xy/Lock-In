@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lock In — Daily Schedule",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "A calm new-tab study planner: big clock, search, your schedule, tasks and calendar.",
   "permissions": [
     "storage",

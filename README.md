@@ -44,6 +44,7 @@ Builds are ready for **Chrome, Brave, Edge, Opera / Opera GX and Firefox**. Arc,
   - **↙ Work in other tabs** hides the timer while the session keeps running, so you can do online assignments. The toolbar icon shows the minutes left, and you get a notification when time's up.
   - Hover the ⚙︎ in the corner for text brightness and full screen.
   - Optional: turn on **BlockSite** in Settings and Lock In switches your BlockSite extension on only while a session runs (Chrome, Brave, Edge, Opera).
+- **Black hole.** An animated pixel-art black hole fills the space under Notes: a spinning disk, particles spiralling in, and a drifting starfield bent by its gravity. In Settings → Colors you can keep its original colors, match it to your accent, or turn it off.
 - **Focus stats.** Minutes focused today and this week, a daily streak, and time per class, including a heads-up when a big class is getting skipped.
 - **Notes.** A notes card under the schedule. Each note is its own entry, with Enter to add, click to edit, and ✕ to delete (with Undo).
 - **Skills to work on.** Its own card, one entry per skill, with a daily "Practiced today" check and streaks. Click a skill to rename it.
