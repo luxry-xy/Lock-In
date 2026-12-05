@@ -60,7 +60,7 @@ const OrbitScene = (()=>{
   const rnd = (a, b)=> a + Math.random()*(b-a);
   const hash = (x)=>{ const s = Math.sin(x*127.1)*43758.5453; return s - Math.floor(s); };
 
-  const RH = ()=> Math.max(5, Math.round(Math.min(W, H)*.115));    // event horizon radius (art pixels)
+  const RH = ()=> Math.max(5, Math.round(Math.min(W*.15, H*.13)));   // event horizon radius (art pixels): sized to fill the card, the disk tips may run off the sides
   function spawn(p, anywhere){
     const rh = RH();
     p.r = anywhere ? rnd(rh*1.3, rh*7) : rnd(rh*4.5, rh*7.5);
