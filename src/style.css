@@ -450,3 +450,35 @@ html.no-art-early .art{display:none}
 .orbit-card{flex:1 1 auto;min-height:240px;padding:0;overflow:hidden;position:relative}
 .orbit-card canvas{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 main .orbit-card:hover{transform:none}
+
+/* Your own scene in place of the black hole */
+.scene-media{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+.scene-opts{margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;gap:8px}
+.scene-opts .steps{margin:0;padding-left:20px;line-height:1.6}
+.scene-row input{flex:1;min-width:200px}
+.scene-opts textarea{width:100%;box-sizing:border-box;font-size:12px;line-height:1.45;resize:vertical}
+
+/* "Show me around" tour (guide.js): spotlight + card with an arrow, gliding from step to step */
+.guide{position:fixed;inset:0;z-index:60;animation:gIn .3s ease}
+.guide.g-closing{opacity:0;transition:opacity .25s}
+@keyframes gIn{from{opacity:0}to{opacity:1}}
+.g-block{position:absolute;inset:0;cursor:pointer}
+.g-spot{position:fixed;border-radius:14px;pointer-events:none;
+  box-shadow:0 0 0 9999px rgba(4,5,9,.72),0 0 0 2px var(--accent),0 0 34px color-mix(in srgb,var(--accent) 45%,transparent);
+  transition:left .5s cubic-bezier(.22,1,.36,1),top .5s cubic-bezier(.22,1,.36,1),width .5s cubic-bezier(.22,1,.36,1),height .5s cubic-bezier(.22,1,.36,1)}
+.g-tip{position:fixed;width:min(330px,86vw);box-sizing:border-box;background:var(--card);border:1px solid var(--acc-line);border-radius:14px;
+  padding:14px 16px 12px;box-shadow:0 18px 50px rgba(0,0,0,.55);transition:opacity .28s ease,transform .28s ease}
+.g-tip.g-out{opacity:0;transform:translateY(8px) scale(.98)}
+.g-arrow{position:absolute;width:16px;height:16px;background:var(--card);border:1px solid var(--acc-line);transform:rotate(45deg)}
+.g-tip[data-side=below] .g-arrow{top:-9px;border-right:none;border-bottom:none}
+.g-tip[data-side=above] .g-arrow{bottom:-9px;border-left:none;border-top:none}
+.g-tip[data-side=right] .g-arrow{left:-9px;border-top:none;border-right:none}
+.g-tip[data-side=left] .g-arrow{right:-9px;border-bottom:none;border-left:none}
+.g-tip[data-side=below]:not(.g-out){animation:gNudgeDown 1.6s ease-in-out 1}
+.g-tip[data-side=above]:not(.g-out){animation:gNudgeUp 1.6s ease-in-out 1}
+@keyframes gNudgeDown{0%,100%{transform:none}30%{transform:translateY(-4px)}}
+@keyframes gNudgeUp{0%,100%{transform:none}30%{transform:translateY(4px)}}
+.g-step{font-size:10.5px;letter-spacing:1.2px;text-transform:uppercase;color:var(--accent);font-weight:700}
+.g-title{margin:4px 0 4px;font-size:16px;color:var(--text);font-family:var(--font-head)}
+.g-text{margin:0 0 12px;font-size:13.5px;color:var(--muted);line-height:1.5}
+.g-nav{display:flex;align-items:center;gap:6px}

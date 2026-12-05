@@ -25,6 +25,7 @@ Builds are ready for **Chrome, Brave, Edge, Opera / Opera GX and Firefox**. Arc,
   - Unfinished tasks carry over to the next day.
   - Hover a task for a 🕒 clock to give it a time, or a ↻ button to get **review reminders** 1, 3 and 7 days later.
 - **Quick add from anywhere.** Press **⌘B** (Mac) or **Ctrl+B** (Windows) on any website, type a task like `chem lab 7-8`, and press Enter. It lands on your tasks without leaving the page. Change the shortcut on your browser's extension shortcuts page.
+- **Show me around.** After setup, a guided tour moves a spotlight from feature to feature, with an arrow and a short note for each one. Replay it from Settings anytime.
 - **Setup tour.** The first time you open Lock In, a short tour asks for your classes, the kinds of blocks you use (like Homework, Practice or Break), whether you want the Got home at slider, and a look. Run it again any time from Settings.
 - **Schedule.** Starts empty: click **Start adding!** to build your day. The dropdown only lists your own classes and block types, plus Other.
   - Save changes for today only, for every Monday, or for all days.
@@ -44,7 +45,7 @@ Builds are ready for **Chrome, Brave, Edge, Opera / Opera GX and Firefox**. Arc,
   - **↙ Work in other tabs** hides the timer while the session keeps running, so you can do online assignments. The toolbar icon shows the minutes left, and you get a notification when time's up.
   - Hover the ⚙︎ in the corner for text brightness and full screen.
   - Optional: turn on **BlockSite** in Settings and Lock In switches your BlockSite extension on only while a session runs (Chrome, Brave, Edge, Opera).
-- **Black hole.** An animated pixel-art black hole fills the space under Notes: a spinning disk, particles spiralling in, and a drifting starfield bent by its gravity. In Settings → Colors you can keep its original colors, match it to your accent, or turn it off.
+- **Black hole, or your own scene.** An animated pixel-art black hole fills the space under Notes: a spinning disk, particles spiralling in, and a drifting starfield bent by its gravity. In Settings → Colors you can keep its original colors, match it to your accent, turn it off, or pick **My own scene**: describe what you want, copy the ready-made prompt into Claude (the free plan works), and choose the animated SVG it makes. GIF, WebP, PNG, JPG and MP4/WebM work too.
 - **Focus stats.** Minutes focused today and this week, a daily streak, and time per class, including a heads-up when a big class is getting skipped.
 - **Notes.** A notes card under the schedule. Each note is its own entry, with Enter to add, click to edit, and ✕ to delete (with Undo).
 - **Skills to work on.** Its own card, one entry per skill, with a daily "Practiced today" check and streaks. Click a skill to rename it.

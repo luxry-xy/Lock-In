@@ -125,7 +125,8 @@
       <ul id="noteList" class="note-list"></ul>
     </section>
     <!-- Black hole: an animated pixel-art scene that fills the space under Notes (orbit.js). Settings → Colors → Black hole. -->
-    <section class="card orbit-card" id="orbitCard" aria-hidden="true"><canvas id="orbitCanvas"></canvas></section>
+    <section class="card orbit-card" id="orbitCard" aria-hidden="true"><canvas id="orbitCanvas"></canvas>
+      <img id="sceneImg" class="scene-media" alt=""><video id="sceneVid" class="scene-media" muted loop playsinline autoplay></video></section>
   </div>
 
   <section class="card">
@@ -256,7 +257,7 @@
   <div class="card modal">
     <div class="row-c"><h2 style="margin:0">Settings</h2><button id="closeSettingsX" class="ghost mini" style="margin-left:auto">✕</button></div>
 
-    <div class="row-c" style="margin-top:6px"><button id="rerunTour" class="ghost mini">Run the setup tour again</button></div>
+    <div class="row-c" style="margin-top:6px"><button id="guideBtn" class="primary mini">Show me around</button><button id="rerunTour" class="ghost mini">Run the setup tour again</button></div>
 
     <h3>Colors</h3>
     <div class="small muted">Accent</div>
@@ -265,7 +266,26 @@
     <div class="row-c seg wrap" id="holeSeg" style="margin-top:10px"><span class="small muted">Black hole</span>
       <button class="ghost mini" data-hole="original">Original colors</button>
       <button class="ghost mini" data-hole="theme">Match my theme</button>
+      <button class="ghost mini" data-hole="custom">My own scene</button>
       <button class="ghost mini" data-hole="off">Off</button></div>
+    <div id="sceneOpts" class="scene-opts">
+      <div class="small"><b>Make your own scene with Claude</b> <span class="muted">(the free plan works)</span></div>
+      <ol class="small steps">
+        <li>Type what you want to see and pick a style. The prompt below updates as you type.</li>
+        <li>Click <b>Copy prompt</b>, then paste it into a new chat at <b>claude.ai</b>.</li>
+        <li>Download the <b>scene.svg</b> file Claude makes. If it only shows code, copy all of it into a plain text file and save it as <code>scene.svg</code>.</li>
+        <li>Click <b>Choose file…</b> and pick it. Want changes? Ask Claude something like "make it slower" or "add more stars", then choose the new file.</li>
+      </ol>
+      <div class="row-c wrap scene-row">
+        <input id="sceneIdea" placeholder="e.g. a koi pond at night, rain on a window, a cozy campfire" autocomplete="off">
+        <select id="sceneStyle"><option value="pixel">Pixel art</option><option value="flat">Flat &amp; minimal</option><option value="soft">Soft glow</option></select>
+      </div>
+      <textarea id="scenePrompt" rows="6" readonly></textarea>
+      <div class="row-c wrap"><button id="sceneCopy" class="primary mini">Copy prompt</button><button id="scenePick" class="ghost mini">Choose file…</button><button id="sceneRemove" class="ghost mini">Remove my scene</button></div>
+      <div class="small muted">Works with SVG (animated or still), GIF, animated WebP, PNG, JPG, or MP4/WebM video, up to 50 MB. Your file stays in this browser.</div>
+      <div class="small" id="sceneMsg"></div>
+      <input type="file" id="sceneFile" accept=".svg,image/svg+xml,image/gif,image/webp,image/png,image/jpeg,video/mp4,video/webm" hidden>
+    </div>
     <div class="theme-grid" id="themeGrid">
       <label><input type="color" data-t="text"> Text</label>
       <label><input type="color" data-t="muted"> Secondary text</label>
@@ -424,5 +444,7 @@ OUTPUT
 <script src="ical.js" defer></script>
 <script src="app.js" defer></script>
 <script src="orbit.js" defer></script>
+<script src="scene.js" defer></script>
+<script src="guide.js" defer></script>
 </body>
 </html>

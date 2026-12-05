@@ -1082,6 +1082,7 @@ function applyHoleTheme(){
   const mode = state.hole || "original";
   document.querySelectorAll("#holeSeg [data-hole]").forEach(b=>b.classList.toggle("on", b.dataset.hole===mode));
   $("orbitCard").style.display = mode==="off" ? "none" : "";
+  if(typeof SceneCustom!=="undefined"){ SceneCustom.show(mode==="custom"); SceneCustom.renderSettings(); }   // your own scene (scene.js)
   const rgb = holeThemeColor();
   try{ localStorage.setItem("lockin-hole", rgb ? JSON.stringify(rgb) : ""); }catch(e){}   // so the next tab starts in these colors
   if(typeof OrbitScene!=="undefined") OrbitScene.setTheme(rgb);
@@ -1826,8 +1827,9 @@ function renderTour(){
   const step = TOUR_STEPS[tour.step], b = $("tourBody");
   $("tourDots").innerHTML = TOUR_STEPS.map((_,i)=>`<i class="${i<=tour.step?"on":""}"></i>`).join("");
   $("tourBack").style.visibility = tour.step>0 && step!=="done" ? "visible" : "hidden";
-  $("tourSkip").style.visibility = step==="done" ? "hidden" : "visible";
-  $("tourNext").textContent = step==="welcome" ? "Let's go" : step==="done" ? "Start adding!" : "Next";
+  $("tourSkip").style.visibility = "visible";
+  $("tourSkip").textContent = step==="done" ? "Start adding instead" : "Skip setup";
+  $("tourNext").textContent = step==="welcome" ? "Let's go" : step==="done" ? "Show me around →" : "Next";
   if(step==="welcome") b.innerHTML = `<h2>Welcome to Lock In</h2>
     <p>Quick setup, about a minute. You'll add your classes, the kinds of blocks you use in your day, and pick a look.</p>
     <p>You can change all of it later in ⚙︎ Settings.</p>`;
@@ -1854,8 +1856,8 @@ function renderTour(){
       <button class="ghost ${state.bg==="custom"?"on":""}" data-tbg="custom">${state.wall ? "My picture ✓" : "My picture…"}</button></div>
     <div class="row-c wrap"><div class="swatches" id="tourSwatches">${PRESETS.map(c=>`<button style="background:${c}" class="${state.accent===c?"on":""}" data-c="${c}"></button>`).join("")}</div></div>`;
   if(step==="done") b.innerHTML = `<h2>You're set!</h2>
-    <p>Next, build your schedule: add blocks with a time, a name, and one of your classes or block types.</p>
-    <p class="small">Tip: scroll down on any new tab to see your schedule, tasks and calendar. The ⚙︎ button has everything else.</p>`;
+    <p>Want a quick look around? I'll point out each part of Lock In one at a time. It takes about a minute.</p>
+    <p class="small">Or start building your schedule right away. You can replay the tour anytime from ⚙︎ Settings.</p>`;
 }
 function tourReadRows(){
   const step = TOUR_STEPS[tour.step]; if(step!=="classes" && step!=="blocks") return;
@@ -1900,9 +1902,12 @@ async function finishTour(startAdding){
     const w = document.querySelector("#editRows .edit-row .ew"); if(w) w.focus();
   } else focusSearch();
 }
-$("tourNext").onclick = ()=>{ tourReadRows(); if(TOUR_STEPS[tour.step]==="done") return finishTour(true); tour.step++; renderTour(); };
+$("tourNext").onclick = async ()=>{ tourReadRows();
+  if(TOUR_STEPS[tour.step]==="done"){ await finishTour(false); if(typeof Guide!=="undefined") setTimeout(()=>Guide.start(), 250); return; }   // then the guided tour
+  tour.step++; renderTour(); };
 $("tourBack").onclick = ()=>{ tourReadRows(); tour.step = Math.max(0, tour.step-1); renderTour(); };
-$("tourSkip").onclick = ()=>finishTour(false);
+$("tourSkip").onclick = ()=> finishTour(TOUR_STEPS[tour.step]==="done");   // on the last step this is "Start adding instead"
+$("guideBtn").onclick = ()=>{ $("settings").classList.add("hidden"); if(typeof Guide!=="undefined") setTimeout(()=>Guide.start(), 150); };
 
 function renderAll(){ renderNow(); renderSchedule(); renderTasks(); renderSkills(); renderUpcoming(); renderNotes(); renderWeek(); renderFocus(); }
 (async function(){
