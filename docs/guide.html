@@ -59,6 +59,63 @@ summary::-webkit-details-marker{display:none}
 summary::after{content:"+";color:var(--muted);font-weight:400;transition:transform .3s}
 details[open] summary::after{transform:rotate(45deg)}
 details p{color:var(--muted);margin-top:10px;font-size:15px}
+.guide-sec{padding:56px 0;border-top:1px solid var(--line);scroll-margin-top:60px}
+.ghead{display:flex;gap:26px;align-items:center;margin-bottom:28px}
+.ghead h2{font-family:var(--head);margin:6px 0 8px}
+.ghead p{color:var(--muted);margin:0;max-width:600px;line-height:1.6}
+.lk-art{display:block;flex:none;width:240px;aspect-ratio:200/112;border-radius:14px;overflow:hidden;
+  background:radial-gradient(120% 90% at 30% 20%,color-mix(in srgb,var(--accent) 14%,transparent),transparent 60%),var(--bg);box-shadow:inset 0 0 0 1px var(--line)}
+.lk-art.mini{width:100%}
+.lk-art svg{width:100%;height:100%;display:block}
+.gsteps{list-style:none;padding:0;margin:0;max-width:760px;display:flex;flex-direction:column;gap:28px}
+.gstep{position:relative;display:flex;gap:16px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;transition:border-color .25s,transform .25s}
+.gstep:hover{border-color:var(--accent);transform:translateX(4px)}
+.gstep:not(:last-child)::after{content:"↓";position:absolute;left:31px;bottom:-25px;color:var(--muted);font-size:16px}
+.gnum{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;background:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--accent)}
+.gstep h4{margin:4px 0 4px;font-size:16px}
+.gstep p{margin:0;color:var(--muted);line-height:1.6;font-size:14.5px}
+.gstep a{color:var(--accent)}
+.guide-sec .note{max-width:760px;margin-top:22px}
+@media (max-width:700px){.ghead{flex-direction:column;align-items:flex-start} .lk-art{width:100%}}
+.lk-art .k-card{fill:var(--card);stroke:var(--line);stroke-width:1;filter:drop-shadow(0 5px 7px rgba(0,0,0,.45))}
+.k-line{fill:color-mix(in srgb,var(--muted) 45%,transparent)}
+.k-acc{fill:var(--accent)}
+.k-accsoft{fill:color-mix(in srgb,var(--accent) 22%,transparent)}
+.k-hi{filter:drop-shadow(0 0 5px color-mix(in srgb,var(--accent) 75%,transparent));animation:kPulse 2.6s ease-in-out infinite}
+@keyframes kPulse{50%{filter:drop-shadow(0 0 9px color-mix(in srgb,var(--accent) 95%,transparent))}}
+.k-chk{fill:none;stroke:var(--bg);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.k-ring{fill:none;stroke:var(--accent);stroke-width:2}
+.k-dash{fill:none;stroke:var(--accent);stroke-width:1.6;stroke-dasharray:5 4}
+.k-arrow path{fill:none;stroke:var(--muted);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.k-arrow.k-hi path{stroke:var(--accent)}
+.k-arrowf{fill:var(--card)}
+.k-big{font-size:34px;font-weight:700;fill:var(--accent)}
+.k-spark{fill:var(--accent);opacity:.85}
+.k-star{fill:#e9d5ff;opacity:.8}
+.k-txt{fill:var(--text)}
+.k-clock{font-size:24px;font-weight:700;fill:var(--clock,var(--text))}
+.k-mid{font-size:12px;font-weight:600}
+.k-small{font-size:9.5px;font-weight:600;fill:var(--text)}
+.k-tiny{font-size:7.5px;font-weight:700;fill:var(--bg);letter-spacing:.4px}
+.k-mutt{fill:var(--muted)}
+.k-acct{fill:var(--accent)}
+.k-on{fill:var(--bg)}
+.k-mutf{fill:var(--muted);opacity:.5}
+.k-bgf{fill:var(--bg)}
+.k-txtf{fill:var(--text)}
+.k-txtc{fill:var(--text);stroke:var(--line)}
+.k-mutc{fill:var(--muted)}
+.k-cardc{fill:var(--card);stroke:var(--muted);stroke-width:1}
+.k-pins path{stroke:var(--muted);stroke-width:1;stroke-dasharray:2 2;fill:none}
+.k-ringbg{stroke:color-mix(in srgb,var(--muted) 45%,transparent);stroke-width:5;fill:none}
+.k-ringfg{stroke:var(--accent);stroke-width:5;stroke-linecap:round}
+.k-key{fill:var(--card);stroke:var(--line)}
+.k-keyt{font-size:10px;font-weight:700;fill:var(--text)}
+
+.gtoc{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:24px}
+.gtoc a{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);font-weight:600;font-size:14px;transition:transform .25s,border-color .25s}
+.gtoc a:hover{transform:translateY(-3px);border-color:var(--accent);text-decoration:none}
+.guide-sec{border-top:0;padding:40px 0}
 </style>
 </head>
 <body>
@@ -83,6 +140,7 @@ details p{color:var(--muted);margin-top:10px;font-size:15px}
       <a href="#features">Features</a>
       <a href="#tasks">Tasks &amp; calendar</a>
       <a href="#setup">Setup</a>
+      <a href="#how">Step by step</a>
       <a href="#scene">Make it yours</a>
       <a href="#privacy">Privacy</a>
       <a href="#faq">FAQ</a>
@@ -169,13 +227,66 @@ details p{color:var(--muted);margin-top:10px;font-size:15px}
       <div class="step"><h3>Build your day</h3><p>Hit <b>✎ Edit</b> on the Schedule to add blocks, then save them for today, that weekday, or every day.</p></div>
       <div class="step"><h3>Connect your calendar</h3><p>Optional. In Google Calendar, make a calendar called <b>To-do</b>, copy its <b>Secret address in iCal format</b>, and paste it in Settings.</p></div>
     </div>
-    <div class="note reveal">Missed something? Open <b>⚙︎ Settings</b> and click <b>Show me around</b> anytime. <b>Optional: Google Tasks</b> works through a tiny script in your own Google account; the steps are in Settings and in the <a data-repo-link data-path="#3-google-tasks-optional" href="#">README</a>.</div>
+    <div class="note reveal">Missed something? Open <b>⚙︎ Settings</b> and click <b>Show me around</b> anytime. <b>Optional: Google Tasks</b> works through a tiny script in your own Google account; see <a href="#sync">the Google sync guide</a>.</div>
 
     <h3 class="sub-h">Updating to a new version</h3>
     <p class="muted" style="margin-top:8px">Delete the old files in your Lock In folder, unzip the new version into the same folder, and open a new tab. Your tasks and settings stay. See <a data-repo-link data-path="/releases" href="#">what's new</a> in each version.</p>
 
     <h3 class="sub-h" id="firefox" style="scroll-margin-top:80px">Keeping it installed in Firefox</h3>
     <p class="muted" style="margin-top:8px">Firefox removes temporary add-ons when it restarts. For a permanent install, sign it for free as an unlisted add-on on <a href="https://addons.mozilla.org/developers/" target="_blank" rel="noopener">addons.mozilla.org</a>. Firefox also asks permission before Lock In reads your Google links.</p>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <div class="section-head"><div class="eyebrow">Step by step</div><h2 style="margin-top:10px">Settings that take more than one click</h2>
+      <p>Each guide goes one step at a time, and the buttons are named exactly like they are in Lock In. The links in Lock In's Settings bring you straight here.</p></div>
+    <div class="gtoc reveal"><a href="#todo"><span class="lk-art mini" data-art="todo"></span>To-do calendar</a><a href="#sync"><span class="lk-art mini" data-art="gsync"></span>Google sync</a><a href="#calendars"><span class="lk-art mini" data-art="calendars"></span>Other calendars</a><a href="#quickadd"><span class="lk-art mini" data-art="quickadd"></span>Quick add</a><a href="#blocksite"><span class="lk-art mini" data-art="lockin"></span>Block sites during Lock in</a><a href="#scene"><span class="lk-art mini" data-art="hole"></span>My own scene</a></div>
+  </div>
+</section>
+
+<section class="guide-sec" id="todo">
+  <div class="wrap">
+    <div class="ghead reveal"><div class="lk-art" data-art="todo"></div><div>
+      <div class="eyebrow">To-do calendar</div><h2>Fill your Coming up list from Google Calendar</h2><p>Lock In reads a Google calendar named <b>To-do</b>. Anything you put on it shows up in Coming up, due on that day. You set this up once.</p></div></div>
+    <ol class="gsteps"><li class="gstep reveal"><div class="gnum">1</div><div><h4>Open Google Calendar on a computer</h4><p>Go to <a href='https://calendar.google.com' target='_blank' rel='noopener'>calendar.google.com</a>. The phone app can't make new calendars.</p></div></li><li class="gstep reveal"><div class="gnum">2</div><div><h4>Make a calendar called To-do</h4><p>On the left, next to <b>Other calendars</b>, click <b>+</b> → <b>Create new calendar</b>. Name it <b>To-do</b> and click <b>Create calendar</b>.</p></div></li><li class="gstep reveal"><div class="gnum">3</div><div><h4>Open its settings</h4><p>On the left under <b>Settings for my calendars</b>, click <b>To-do</b>, then <b>Integrate calendar</b>.</p></div></li><li class="gstep reveal"><div class="gnum">4</div><div><h4>Copy the secret address</h4><p>Copy <b>Secret address in iCal format</b>. Keep it private: anyone with it can see that calendar.</p></div></li><li class="gstep reveal"><div class="gnum">5</div><div><h4>Paste it into Lock In</h4><p>Open a new tab → <b>⚙︎ Settings</b> → <b>Sync</b> → <b>To-do calendar</b>. Paste it and click <b>Save &amp; sync</b>. If your browser asks, click <b>Allow</b>.</p></div></li><li class="gstep reveal"><div class="gnum">6</div><div><h4>Add your tasks</h4><p>Put each task on the To-do calendar as an event on its due date (all-day is fine). Google can take a little while to send new events, so give it a few minutes.</p></div></li></ol>
+    <div class="note reveal">Want things you add in Lock In to go into Google Calendar too? Set up <a href='#sync'>Google sync</a> next.</div>
+  </div>
+</section>
+
+<section class="guide-sec" id="sync">
+  <div class="wrap">
+    <div class="ghead reveal"><div class="lk-art" data-art="gsync"></div><div>
+      <div class="eyebrow">Google sync</div><h2>Send tasks to Google Calendar and read Google Tasks</h2><p>Optional. A tiny script runs in your own Google account. It adds what you mark as due to your To-do calendar, checks them off there when you do, and shows your Google Tasks in Lock In. It's free and only you can see it.</p></div></div>
+    <ol class="gsteps"><li class="gstep reveal"><div class="gnum">1</div><div><h4>Copy the script</h4><p>In Lock In: <b>⚙︎ Settings</b> → <b>Sync</b> → <b>Google sync</b> → <b>Show the steps here</b> → <b>Copy script</b>.</p></div></li><li class="gstep reveal"><div class="gnum">2</div><div><h4>Make a new Apps Script project</h4><p>Go to <a href='https://script.google.com' target='_blank' rel='noopener'>script.google.com</a> → <b>New project</b>. Delete what's there and paste the script.</p></div></li><li class="gstep reveal"><div class="gnum">3</div><div><h4>Turn on Google Tasks</h4><p>On the left, next to <b>Services</b>, click <b>+</b> → <b>Google Tasks API</b> → <b>Add</b>.</p></div></li><li class="gstep reveal"><div class="gnum">4</div><div><h4>Deploy it as a web app</h4><p>Top right: <b>Deploy</b> → <b>New deployment</b> → the gear ⚙ → <b>Web app</b>. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Click <b>Deploy</b>.</p></div></li><li class="gstep reveal"><div class="gnum">5</div><div><h4>Allow access</h4><p>Click <b>Authorize access</b> and pick your account. Google says it hasn't verified the app because it's your own script: click <b>Advanced</b> → <b>Go to (your project)</b> → <b>Allow</b>.</p></div></li><li class="gstep reveal"><div class="gnum">6</div><div><h4>Paste the link into Lock In</h4><p>Copy the <b>Web app URL</b> (it ends in <code>/exec</code>). In Lock In: <b>Settings</b> → <b>Sync</b> → <b>Google sync</b>, paste it, then <b>Save &amp; sync</b>. Keep it private.</p></div></li></ol>
+    <div class="note reveal"><b>Set this up before?</b> When Lock In gets a new script, paste it over the old one, save, then <b>Deploy → Manage deployments → ✎ Edit → Version: New version → Deploy</b> and <b>Allow</b>. Your link stays the same.</div>
+  </div>
+</section>
+
+<section class="guide-sec" id="calendars">
+  <div class="wrap">
+    <div class="ghead reveal"><div class="lk-art" data-art="calendars"></div><div>
+      <div class="eyebrow">Other calendars</div><h2>See school, sports or family events in your day</h2><p>Optional. Today's events from any Google calendar show up in your task list with their times.</p></div></div>
+    <ol class="gsteps"><li class="gstep reveal"><div class="gnum">1</div><div><h4>Find the calendar in Google Calendar</h4><p>On a computer, hover the calendar on the left, click <b>⋮</b> → <b>Settings and sharing</b>.</p></div></li><li class="gstep reveal"><div class="gnum">2</div><div><h4>Copy its iCal address</h4><p>Scroll to <b>Integrate calendar</b> and copy <b>Secret address in iCal format</b> (or <b>Public address in iCal format</b> for a public calendar).</p></div></li><li class="gstep reveal"><div class="gnum">3</div><div><h4>Paste it into Lock In</h4><p><b>⚙︎ Settings</b> → <b>Sync</b> → <b>Other calendars</b>. Paste one link per line, then <b>Save &amp; sync</b>. Only Google Calendar links work here.</p></div></li></ol>
+    
+  </div>
+</section>
+
+<section class="guide-sec" id="quickadd">
+  <div class="wrap">
+    <div class="ghead reveal"><div class="lk-art" data-art="quickadd"></div><div>
+      <div class="eyebrow">Quick add</div><h2>Add a task from any website</h2><p>No need to open a new tab. Lock In pops up a small box right on the page you're on.</p></div></div>
+    <ol class="gsteps"><li class="gstep reveal"><div class="gnum">1</div><div><h4>Press the shortcut</h4><p>On any website, press <b>⌘B</b> on a Mac or <b>Ctrl+B</b> on Windows. It doesn't work on the browser's own pages, like the new tab or settings.</p></div></li><li class="gstep reveal"><div class="gnum">2</div><div><h4>Type and press Enter</h4><p>Type the task, like <i>history essay friday</i>, and press <b>Enter</b>. It shows up in Lock In right away.</p></div></li><li class="gstep reveal"><div class="gnum">3</div><div><h4>Change the shortcut (optional)</h4><p><b>⚙︎ Settings</b> → <b>Focus</b> → <b>Change the shortcut</b>. Or open your browser's shortcuts page: <code>chrome://extensions/shortcuts</code> (use <code>brave://</code>, <code>edge://</code> or <code>opera://</code> in those browsers). In Firefox: <b>about:addons</b> → gear → <b>Manage Extension Shortcuts</b>.</p></div></li></ol>
+    
+  </div>
+</section>
+
+<section class="guide-sec" id="blocksite">
+  <div class="wrap">
+    <div class="ghead reveal"><div class="lk-art" data-art="lockin"></div><div>
+      <div class="eyebrow">Block sites during Lock in</div><h2>Block distractions only while you focus</h2><p>Lock In can turn on the free <b>BlockSite</b> extension when a focus session starts and turn it off when it ends or you pause. Works in Chrome, Brave, Edge and Opera.</p></div></div>
+    <ol class="gsteps"><li class="gstep reveal"><div class="gnum">1</div><div><h4>Install BlockSite</h4><p>Add BlockSite from your browser's extension store and put the sites you want blocked on its list.</p></div></li><li class="gstep reveal"><div class="gnum">2</div><div><h4>Turn the option on</h4><p><b>⚙︎ Settings</b> → <b>Focus</b> → <b>Block sites during Lock in</b> → <b>On</b>. Your browser asks to let Lock In manage extensions. Click <b>Allow</b>.</p></div></li><li class="gstep reveal"><div class="gnum">3</div><div><h4>Switch BlockSite off</h4><p>On your browser's extensions page, switch BlockSite <b>off</b>. Lock In turns it on for you during sessions.</p></div></li><li class="gstep reveal"><div class="gnum">4</div><div><h4>Lock in</h4><p>Start Lock in mode. The blocked sites stay blocked until the session ends or you pause.</p></div></li></ol>
+    
   </div>
 </section>
 
@@ -241,6 +352,8 @@ details p{color:var(--muted);margin-top:10px;font-size:15px}
   </div>
 </footer>
 
+<script src="settings-art.js"></script>
+<script>document.querySelectorAll(".lk-art[data-art]").forEach(el=>{ el.innerHTML = LOCKIN_ART[el.dataset.art] || ""; }); document.querySelectorAll(".gsteps .gstep").forEach((el,i)=>{ el.style.transitionDelay = (i%6)*60+"ms"; });</script>
 <script src="site.js"></script>
 <script>
 (function(){

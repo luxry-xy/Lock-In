@@ -46,3 +46,5 @@ if __name__ == "__main__":
     print("Building Lock In:")
     for w in wanted:
         build(w)
+    # the website's guides use the same setting pictures as the extension
+    shutil.copy(SRC / "settings-art.js", ROOT / "docs" / "settings-art.js")

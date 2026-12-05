@@ -1,0 +1,177 @@
+// Small pictures for each setting: layered cards with a soft shadow, and the part that changes
+// glowing in your accent color. Drawn as SVG so they follow your theme. The website reuses this file.
+const LOCKIN_ART = (()=>{
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  const svg = (inner)=> `<svg viewBox="0 0 200 112" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${inner}</svg>`;
+  const card = (x, y, w, h, extra="")=> `<rect class="k-card" x="${x}" y="${y}" width="${w}" height="${h}" rx="9" ${extra}/>`;
+  const line = (x, y, w, o=1)=> `<rect class="k-line" x="${x}" y="${y}" width="${w}" height="5" rx="2.5" opacity="${o}"/>`;
+  const arrow = (x1, x2, y)=> `<g class="k-arrow"><path d="M${x1} ${y}H${x2-4}"/><path d="M${x2-9} ${y-5}l6 5-6 5"/></g>`;
+  const check = (cx, cy, r, hi=true)=> `<circle class="k-acc${hi?" k-hi":""}" cx="${cx}" cy="${cy}" r="${r}"/><path class="k-chk" d="M${cx-r*.45} ${cy}l${r*.32} ${r*.32} ${r*.58}-${r*.62}"/>`;
+  const stars = (pts)=> pts.map(([x,y,r])=>`<circle class="k-star" cx="${x}" cy="${y}" r="${r||.9}"/>`).join("");
+
+  return {
+    // buttons, checks and highlights change color
+    accent: svg(`
+      ${card(36,14,104,70,'opacity=".5"')}
+      ${card(22,24,110,74)}
+      ${check(40,44,7)}${line(54,41,58)}
+      ${line(36,60,76,.55)}${line(36,70,54,.55)}
+      <rect class="k-acc k-hi" x="34" y="80" width="42" height="11" rx="5.5"/>
+      <g transform="translate(160 0)">
+        <circle cx="0" cy="26" r="6" fill="#f05252"/><circle cx="0" cy="46" r="6" class="k-acc"/>
+        <circle cx="0" cy="66" r="6" fill="#5ec8f0"/><circle cx="0" cy="86" r="6" fill="#5ee0a8"/>
+        <circle class="k-ring k-hi" cx="0" cy="46" r="10"/></g>`),
+
+    // the black hole turns into anything you want
+    hole: svg(`
+      ${stars([[14,20],[30,92,1.2],[70,18],[78,96],[8,64],[62,40,.7]])}
+      <g transform="rotate(-16 44 58)"><ellipse cx="44" cy="58" rx="32" ry="8.5" fill="none" stroke="#c084fc" stroke-width="5"/></g>
+      <circle cx="44" cy="58" r="13" fill="#000" stroke="#f5d0fe" stroke-width="1.4"/>
+      <g transform="rotate(-16 44 58)"><path d="M12 58A32 8.5 0 0 0 76 58" fill="none" stroke="#fbcfe8" stroke-width="5"/></g>
+      ${arrow(88,118,56)}
+      ${card(126,20,60,72)}
+      <rect class="k-dash k-hi" x="131" y="25" width="50" height="62" rx="7"/>
+      <text class="k-big" x="156" y="68" text-anchor="middle">?</text>
+      <path class="k-spark" d="M176 30l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z"/>
+      <path class="k-spark" d="M138 78l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z"/>`),
+
+    // fine-tune each color
+    colors: svg(`
+      ${card(18,18,118,78)}
+      <text class="k-txt k-clock" x="34" y="52">9:41</text>
+      ${line(34,64,82)}${line(34,74,60,.5)}
+      <rect class="k-line" x="26" y="84" width="102" height="6" rx="3" opacity=".25"/>
+      <g class="k-pins">
+        <path d="M134 40H152"/><path d="M118 66H152"/></g>
+      <circle class="k-txtc k-hi" cx="162" cy="40" r="9"/>
+      <circle class="k-mutc" cx="162" cy="66" r="9"/>
+      <circle class="k-cardc" cx="162" cy="90" r="9"/>`),
+
+    // what's behind everything
+    background: svg(`
+      ${card(14,12,172,90)}
+      <circle cx="24" cy="21" r="2.3" class="k-mutf"/><circle cx="31" cy="21" r="2.3" class="k-mutf"/><circle cx="38" cy="21" r="2.3" class="k-mutf"/>
+      <clipPath id="kbgclip"><rect x="20" y="30" width="160" height="66" rx="6"/></clipPath>
+      <g clip-path="url(#kbgclip)">
+        <rect x="20" y="30" width="160" height="66" class="k-bgf"/>
+        <rect x="100" y="30" width="80" height="66" class="k-accsoft"/>
+        <circle cx="160" cy="46" r="7" class="k-acc k-hi"/>
+        <path d="M100 96l24-30 16 18 10-10 30 22z" class="k-acc" opacity=".55"/>
+        <path d="M20 96l30-26 22 26z" class="k-line" opacity=".7"/></g>
+      <rect x="98" y="30" width="4" height="66" class="k-txtf"/>
+      <circle cx="100" cy="63" r="6" class="k-card"/>`),
+
+    // got home late? the rest of the day slides over
+    home: svg(`
+      ${card(14,14,172,84)}
+      <rect class="k-line" x="28" y="32" width="144" height="4" rx="2"/>
+      <rect class="k-acc" x="28" y="32" width="88" height="4" rx="2" opacity=".6"/>
+      <circle class="k-acc k-hi" cx="116" cy="34" r="7"/>
+      <text class="k-small" x="116" y="54" text-anchor="middle">5:30</text>
+      <rect class="k-line" x="28" y="66" width="34" height="18" rx="4" opacity=".35"/>
+      <rect class="k-line" x="66" y="66" width="34" height="18" rx="4" opacity=".35"/>
+      <rect class="k-acc" x="52" y="66" width="34" height="18" rx="4" opacity=".85"/>
+      <rect class="k-acc" x="90" y="66" width="34" height="18" rx="4" opacity=".55"/>
+      ${arrow(132,170,75)}`),
+
+    // add a task from any website
+    quickadd: svg(`
+      ${card(12,10,150,84,'opacity=".7"')}
+      ${line(24,26,90,.4)}${line(24,38,120,.3)}${line(24,50,70,.3)}${line(24,62,104,.3)}
+      ${card(70,48,118,40)}
+      <rect class="k-bgf" x="78" y="57" width="80" height="22" rx="5"/>
+      ${line(84,65.5,44,.8)}
+      <circle class="k-acc k-hi" cx="172" cy="68" r="9"/><path class="k-chk" d="M168 68h8M172 64v8"/>
+      <g transform="translate(14 74)"><rect class="k-key" width="${isMac?24:34}" height="22" rx="5"/><text class="k-keyt" x="${isMac?12:17}" y="15" text-anchor="middle">${isMac?"⌘":"Ctrl"}</text></g>
+      <g transform="translate(${isMac?42:52} 74)"><rect class="k-key k-hi" width="22" height="22" rx="5"/><text class="k-keyt" x="11" y="15" text-anchor="middle">B</text></g>`),
+
+    // focus session switches the blocker on
+    lockin: svg(`
+      <circle cx="54" cy="56" r="30" fill="none" class="k-ringbg"/>
+      <circle cx="54" cy="56" r="30" fill="none" class="k-ringfg k-hi" stroke-dasharray="132 189" transform="rotate(-90 54 56)"/>
+      <text class="k-txt k-mid" x="54" y="61" text-anchor="middle">25:00</text>
+      ${arrow(92,116,56)}
+      ${card(124,22,64,68)}
+      ${line(134,36,40,.35)}${line(134,46,30,.35)}
+      <circle cx="156" cy="68" r="13" fill="none" class="k-ringfg k-hi"/>
+      <path d="M147 77l18-18" class="k-ringfg"/>`),
+
+    // search bar suggestions
+    search: svg(`
+      ${card(20,14,160,26)}
+      <circle cx="36" cy="27" r="5" fill="none" class="k-ringbg" style="stroke-width:2"/><path d="M39.5 30.5l4 4" class="k-ringbg" style="stroke-width:2"/>
+      ${line(50,24.5,60)}
+      ${card(20,46,160,54)}
+      <rect class="k-accsoft k-hi" x="26" y="51" width="148" height="14" rx="4"/>
+      ${line(34,55.5,74)}${line(34,72,96,.5)}${line(34,86,60,.5)}`),
+
+    // classes, and which ones are big
+    classes: svg(`
+      ${card(22,10,156,26)}<text class="k-small k-txt" x="34" y="27">Math</text>
+      <rect class="k-acc k-hi" x="134" y="16" width="34" height="14" rx="7"/><text class="k-tiny" x="151" y="26" text-anchor="middle">BIG</text>
+      ${card(22,43,156,26)}<text class="k-small k-txt" x="34" y="60">History</text>
+      <rect class="k-line" x="104" y="51" width="26" height="10" rx="5"/><rect class="k-line" x="134" y="51" width="34" height="10" rx="5"/>
+      ${card(22,76,156,26)}<text class="k-small k-txt" x="34" y="93">Science</text>
+      <rect class="k-line" x="120" y="84" width="48" height="10" rx="5"/>`),
+
+    // types of blocks in your schedule
+    blocks: svg(`
+      ${card(30,8,140,96)}
+      ${[22,42,62,82].map(y=>`<text class="k-tiny k-mutt" x="40" y="${y+4}">${(y-2)/20+3}</text>`).join("")}
+      <rect class="k-acc k-hi" x="56" y="16" width="104" height="17" rx="4"/>
+      <text class="k-small k-on" x="64" y="28">Study</text>
+      <rect class="k-line" x="56" y="37" width="104" height="17" rx="4"/>
+      <text class="k-small k-mutt" x="64" y="49">Practice</text>
+      <rect class="k-line" x="56" y="58" width="104" height="17" rx="4" opacity=".55"/>
+      <text class="k-small k-mutt" x="64" y="70">Break</text>
+      <rect class="k-line" x="56" y="79" width="104" height="17" rx="4"/>
+      <text class="k-small k-mutt" x="64" y="91">Homework</text>`),
+
+    // a Google calendar feeds your Coming up list
+    todo: svg(`
+      ${card(10,18,74,76)}
+      <rect class="k-acc" x="10" y="18" width="74" height="12" rx="9" opacity=".25"/>
+      ${[0,1,2,3].map(r=>[0,1,2,3,4].map(c=>`<rect class="k-line" x="${16+c*13}" y="${36+r*13}" width="10" height="10" rx="2" opacity="${(r*5+c)%6===2?1:.35}"/>`).join("")).join("")}
+      <rect class="k-acc k-hi" x="42" y="49" width="10" height="10" rx="2"/>
+      ${arrow(90,116,56)}
+      ${card(122,18,68,76)}
+      <text class="k-tiny k-mutt" x="130" y="32">COMING UP</text>
+      ${check(134,48,5)}${line(144,45.5,36)}
+      <circle cx="134" cy="64" r="5" fill="none" class="k-ringbg" style="stroke-width:1.5"/>${line(144,61.5,30,.6)}
+      <circle cx="134" cy="80" r="5" fill="none" class="k-ringbg" style="stroke-width:1.5"/>${line(144,77.5,26,.6)}`),
+
+    // Lock In and Google, both ways
+    gsync: svg(`
+      ${card(12,24,62,64)}
+      ${check(26,42,5,false)}${line(36,39.5,28)}
+      ${check(26,58,5,false)}${line(36,55.5,22)}
+      <circle cx="26" cy="74" r="5" fill="none" class="k-ringbg" style="stroke-width:1.5"/>${line(36,71.5,26,.6)}
+      <g class="k-arrow k-hi"><path d="M82 46H118"/><path d="M113 41l6 5-6 5"/><path d="M118 68H82"/><path d="M87 63l-6 5 6 5"/></g>
+      ${card(126,24,62,64)}
+      <rect class="k-acc" x="126" y="24" width="62" height="12" rx="9" opacity=".25"/>
+      ${[0,1,2].map(r=>[0,1,2,3].map(c=>`<rect class="k-line" x="${133+c*13}" y="${42+r*14}" width="10" height="10" rx="2" opacity=".45"/>`).join("")).join("")}
+      <rect class="k-acc" x="146" y="56" width="10" height="10" rx="2"/>`),
+
+    // other calendars show up in your day
+    calendars: svg(`
+      ${card(22,12,60,52,'opacity=".6"')}
+      ${card(12,24,60,52)}
+      <rect class="k-acc" x="12" y="24" width="60" height="11" rx="9" opacity=".3"/>
+      ${[0,1,2].map(r=>[0,1,2].map(c=>`<rect class="k-line" x="${20+c*16}" y="${41+r*11}" width="12" height="7" rx="2" opacity=".45"/>`).join("")).join("")}
+      ${arrow(84,112,56)}
+      ${card(118,20,72,74)}
+      <rect class="k-accsoft k-hi" x="124" y="28" width="60" height="16" rx="4"/>
+      <text class="k-tiny k-acct" x="129" y="39">4:00</text>${line(150,33.5,28)}
+      <text class="k-tiny k-mutt" x="129" y="58">6:30</text>${line(150,52.5,24,.6)}
+      ${check(132,74,5,false)}${line(142,71.5,36,.6)}`),
+
+    // the guided tour
+    tour: svg(`
+      ${card(12,12,176,88,'opacity=".55"')}
+      ${line(26,28,60,.4)}${line(26,40,90,.3)}${line(26,80,70,.3)}
+      <rect class="k-dash k-hi" x="96" y="44" width="70" height="30" rx="8"/>
+      ${line(104,56,48)}
+      ${card(30,52,58,32)}${line(38,61,40)}${line(38,71,26,.5)}
+      <path class="k-arrowf" d="M88 64l7-4v8z"/>`)
+  };
+})();
