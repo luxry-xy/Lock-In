@@ -459,33 +459,56 @@ main .orbit-card:hover{transform:none}
 .scene-row input{flex:1;min-width:200px}
 .scene-opts textarea{width:100%;box-sizing:border-box;font-size:12px;line-height:1.45;resize:vertical}
 
-/* "Show me around" tour (guide.js): spotlight + card with an arrow, gliding from step to step */
-.guide{position:fixed;inset:0;z-index:60;animation:gIn .3s ease}
-.guide.g-closing{opacity:0;transition:opacity .25s}
+/* "Show me around" tour (guide.js): a spotlight that springs from step to step, a card that glides along with it */
+.guide{position:fixed;inset:0;z-index:60;animation:gIn .35s ease}
+.guide.g-closing{opacity:0;transition:opacity .3s}
 @keyframes gIn{from{opacity:0}to{opacity:1}}
 .g-block{position:absolute;inset:0;cursor:pointer}
-.g-spot{position:fixed;border-radius:14px;pointer-events:none;
-  box-shadow:0 0 0 9999px rgba(4,5,9,.72),0 0 0 2px var(--accent),0 0 34px color-mix(in srgb,var(--accent) 45%,transparent);
-  transition:left .5s cubic-bezier(.22,1,.36,1),top .5s cubic-bezier(.22,1,.36,1),width .5s cubic-bezier(.22,1,.36,1),height .5s cubic-bezier(.22,1,.36,1)}
-.g-tip{position:fixed;width:min(330px,86vw);box-sizing:border-box;background:var(--card);border:1px solid var(--acc-line);border-radius:14px;
-  padding:14px 16px 12px;box-shadow:0 18px 50px rgba(0,0,0,.55);transition:opacity .28s ease,transform .28s ease}
-.g-tip.g-out{opacity:0;transform:translateY(8px) scale(.98)}
-.g-arrow{position:absolute;width:16px;height:16px;background:var(--card);border:1px solid var(--acc-line);transform:rotate(45deg)}
+.g-spot{position:fixed;border-radius:16px;pointer-events:none;
+  box-shadow:0 0 0 9999px rgba(4,5,9,.74),0 0 0 2px var(--accent),0 0 40px color-mix(in srgb,var(--accent) 50%,transparent);
+  transition:left .62s cubic-bezier(.34,1.32,.64,1),top .62s cubic-bezier(.34,1.32,.64,1),width .62s cubic-bezier(.34,1.32,.64,1),height .62s cubic-bezier(.34,1.32,.64,1)}
+.g-spot::after{content:"";position:absolute;inset:-2px;border-radius:inherit;border:2px solid var(--accent);opacity:0}
+.g-spot.g-pop::after{animation:gRipple .9s ease-out .35s 1}
+@keyframes gRipple{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(1.08)}}
+.g-tip{position:fixed;width:min(340px,86vw);box-sizing:border-box;background:var(--card);border:1px solid var(--acc-line);border-radius:16px;
+  padding:12px 16px 12px;box-shadow:0 22px 60px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.02);
+  transition:left .62s cubic-bezier(.34,1.2,.64,1),top .62s cubic-bezier(.34,1.2,.64,1),opacity .3s ease,transform .3s ease}
+.g-tip .g-body{transition:opacity .22s ease,transform .3s cubic-bezier(.22,1,.36,1)}
+.g-tip.g-moving .g-body{opacity:0;transform:translateX(14px)}
+.g-tip.g-moving[data-dir=back] .g-body{transform:translateX(-14px)}
+.g-arrow{position:absolute;width:16px;height:16px;background:var(--card);border:1px solid var(--acc-line);transform:rotate(45deg);transition:left .5s ease,top .5s ease}
 .g-tip[data-side=below] .g-arrow{top:-9px;border-right:none;border-bottom:none}
 .g-tip[data-side=above] .g-arrow{bottom:-9px;border-left:none;border-top:none}
 .g-tip[data-side=right] .g-arrow{left:-9px;border-top:none;border-right:none}
 .g-tip[data-side=left] .g-arrow{right:-9px;border-bottom:none;border-left:none}
-.g-tip[data-side=below]:not(.g-out){animation:gNudgeDown 1.6s ease-in-out 1}
-.g-tip[data-side=above]:not(.g-out){animation:gNudgeUp 1.6s ease-in-out 1}
-@keyframes gNudgeDown{0%,100%{transform:none}30%{transform:translateY(-4px)}}
-@keyframes gNudgeUp{0%,100%{transform:none}30%{transform:translateY(4px)}}
+.g-tip[data-side=inside] .g-arrow{display:none}
+.g-dots{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}
+.g-dot{width:7px;height:7px;padding:0;border-radius:99px;border:0;background:color-mix(in srgb,var(--muted) 35%,transparent);cursor:pointer;transition:width .35s cubic-bezier(.34,1.4,.64,1),background .3s}
+.g-dot.done{background:color-mix(in srgb,var(--accent) 55%,transparent)}
+.g-dot.on{width:20px;background:var(--accent)}
+.g-dot:hover{background:var(--text)}
+.g-head{display:flex;gap:10px;align-items:center}
+.g-icon{font-size:22px;line-height:1;width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:11px;background:var(--acc-soft)}
+.g-tip:not(.g-moving) .g-icon{animation:gBounce .55s cubic-bezier(.34,1.6,.64,1) 1}
+@keyframes gBounce{0%{transform:scale(.6) rotate(-12deg)}100%{transform:none}}
 .g-step{font-size:10.5px;letter-spacing:1.2px;text-transform:uppercase;color:var(--accent);font-weight:700}
-.g-title{margin:4px 0 4px;font-size:16px;color:var(--text);font-family:var(--font-head)}
-.g-text{margin:0 0 12px;font-size:13.5px;color:var(--muted);line-height:1.5}
+.g-title{margin:2px 0 0;font-size:16px;color:var(--text);font-family:var(--font-head)}
+.g-text{margin:10px 0 12px;font-size:13.5px;color:var(--muted);line-height:1.55}
 .g-nav{display:flex;align-items:center;gap:6px}
+.g-nav .g-next{transition:transform .15s}
+.g-nav .g-next:active{transform:scale(.95)}
+/* the Settings tab the tour is talking about */
+.set-tab.g-ping{position:relative;color:var(--text);border-bottom-color:var(--accent)}
+.set-tab.g-ping::after{content:"";position:absolute;inset:4px 2px 6px;border-radius:8px;box-shadow:0 0 0 2px var(--accent);animation:gTab 1.4s ease-in-out infinite}
+@keyframes gTab{50%{box-shadow:0 0 0 2px var(--accent),0 0 16px color-mix(in srgb,var(--accent) 70%,transparent)}}
+/* confetti when you finish */
+.g-confetti{position:fixed;inset:0;pointer-events:none;z-index:70;overflow:hidden}
+.g-confetti i{position:absolute;bottom:24%;width:8px;height:12px;border-radius:2px;opacity:0;animation:gConf 1.7s linear forwards}
+@keyframes gConf{0%{opacity:1;transform:translate(0,0) rotate(0);animation-timing-function:cubic-bezier(.2,.8,.4,1)}40%{opacity:1;transform:translate(calc(var(--dx) * .6),var(--dy)) rotate(calc(var(--r) * .4));animation-timing-function:cubic-bezier(.5,0,.8,.6)}85%{opacity:1}100%{opacity:0;transform:translate(var(--dx),calc(var(--dy) + 560px)) rotate(var(--r))}}
+@media (prefers-reduced-motion:reduce){.g-spot,.g-tip{transition:none}.g-spot.g-pop::after,.g-icon,.set-tab.g-ping::after{animation:none}}
 
 /* ===== Settings: tabs + one card per setting (settings-ui.js) ===== */
-.modal.set-modal{width:min(780px,94vw);height:min(840px,90vh);max-height:none;overflow:hidden;display:flex;flex-direction:column;padding:0}
+.modal.set-modal{transition:transform .5s cubic-bezier(.34,1.2,.64,1);width:min(780px,94vw);height:min(840px,90vh);max-height:none;overflow:hidden;display:flex;flex-direction:column;padding:0}
 .set-top{padding:18px 22px 0;border-bottom:1px solid var(--line);background:var(--card);flex:none}
 .set-top > .row-c{gap:10px;flex-wrap:wrap}
 .set-help{margin:0 0 0 auto !important;gap:8px}
