@@ -49,7 +49,7 @@ function setThemeVars(th){
 })();
 
 let state = { tasks:[], calDone:{}, arrival:{}, templates:{}, dayPlans:{}, sleepLog:[], accent:"#7c9cff", dim:45, lockText:100,
-              taskTab:"tasks", hole:"original", projects:[], reviews:[], focusLog:{}, blockSite:false,
+              taskTab:"tasks", hole:"original", sceneTint:false, projects:[], reviews:[], focusLog:{}, blockSite:false,
               bg:"art", wall:"", wallDim:35, wallBw:false, theme:{}, googleSuggest:true, hintsSeen:false, setupDone:false,
               categories:null, homeOn:null, homeBase:960, homeDays:"weekdays", focusMin:25, notes:"", noteList:[], searchHist:[], dueItems:[], classes:null, skills:[], tasksUrl:"", gtasks:null, gtasksAt:0, gtasksError:"",
               todoUrl:"", todoCache:null, todoAt:0, todoError:"", todoDone:{},
@@ -1096,7 +1096,7 @@ if(hasChrome && chrome.storage.onChanged) chrome.storage.onChanged.addListener(a
   if(ch.session) sessionFromStorage(ch.session.newValue);
   if(Object.keys(ch).every(k=>k==="syncLease" || k==="captureQueue" || k==="session")) return;      // bookkeeping only
   if(document.hidden){ staleTab = true; return; }                                  // catch up when you look at this tab
-  await load(); applyClasses(); applyAccent(); applyTheme(); if(ch.bg||ch.wall||ch.wallDim||ch.wallBw) applyBg(); if(ch.hole||ch.accent) applyHoleTheme(); renderAll(); });
+  await load(); applyClasses(); applyAccent(); applyTheme(); if(ch.bg||ch.wall||ch.wallDim||ch.wallBw) applyBg(); if(ch.hole||ch.accent||ch.sceneTint) applyHoleTheme(); renderAll(); });
 
 // ===== Search bar (cursor is put here on every new tab) =====
 // Search history: what you've searched from this bar (kept only in this browser). Up to 5 matches show as you type.

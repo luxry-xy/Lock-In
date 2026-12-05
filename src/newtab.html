@@ -126,7 +126,7 @@
     </section>
     <!-- Black hole: an animated pixel-art scene that fills the space under Notes (orbit.js). Settings → Colors → Black hole. -->
     <section class="card orbit-card" id="orbitCard" aria-hidden="true"><canvas id="orbitCanvas"></canvas>
-      <img id="sceneImg" class="scene-media" alt=""><video id="sceneVid" class="scene-media" muted loop playsinline autoplay></video></section>
+      <img id="sceneImg" class="scene-media" alt=""><video id="sceneVid" class="scene-media" muted loop playsinline autoplay></video><div id="sceneTint" class="scene-tint"></div></section>
   </div>
 
   <section class="card">
@@ -279,9 +279,13 @@
       <div class="row-c wrap scene-row">
         <input id="sceneIdea" placeholder="e.g. a koi pond at night, rain on a window, a cozy campfire" autocomplete="off">
         <select id="sceneStyle"><option value="pixel">Pixel art</option><option value="flat">Flat &amp; minimal</option><option value="soft">Soft glow</option></select>
+        <label class="small row-c" title="Tells Claude to use your accent and background colors"><input type="checkbox" id="sceneUseTheme"> Use my theme colors</label>
       </div>
       <textarea id="scenePrompt" rows="6" readonly></textarea>
       <div class="row-c wrap"><button id="sceneCopy" class="primary mini">Copy prompt</button><button id="scenePick" class="ghost mini">Choose file…</button><button id="sceneRemove" class="ghost mini">Remove my scene</button></div>
+      <div class="row-c wrap" id="sceneTintRow"><span class="small muted">Colors</span>
+        <label class="small row-c"><input type="checkbox" id="sceneTintOn"> Tint my scene to match my theme</label>
+        <button id="sceneMatch" class="ghost mini" title="Finds the main color in your scene and makes it your accent">Match my theme to my scene</button></div>
       <div class="small muted">Works with SVG (animated or still), GIF, animated WebP, PNG, JPG, or MP4/WebM video, up to 50 MB. Your file stays in this browser.</div>
       <div class="small" id="sceneMsg"></div>
       <input type="file" id="sceneFile" accept=".svg,image/svg+xml,image/gif,image/webp,image/png,image/jpeg,video/mp4,video/webm" hidden>
