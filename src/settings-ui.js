@@ -6,10 +6,12 @@ const SettingsUI = (()=>{
   const TABS = [["look","Look"],["planner","Planner"],["focus","Focus"],["sync","Sync"],["more","More"]];
   // match = how the section's heading starts in newtab.html
   const SPEC = [
+    {match:"Light or dark", key:"mode", tab:"look", title:"Light or dark",
+      desc:"A light or dark Lock In, or follow your computer's setting. Each mode keeps its own colors."},
     {match:"Colors", key:"accent", tab:"look", title:"Accent color",
       desc:"The color of buttons, checkmarks and highlights all over Lock In."},
-    {key:"hole", tab:"look", title:"Black hole",
-      desc:"The animation under Notes. Keep the black hole, recolor it, turn it off, or swap it for any scene you want.",
+    {key:"hole", tab:"look", title:"Black hole or neutron star",
+      desc:"The animation under Notes. Pick a black hole or a neutron star, recolor it, turn it off, or swap in any scene you want.",
       guide:"guide.html#scene", guideText:"How to make your own scene"},
     {key:"colors", tab:"look", title:"Fine-tune colors",
       desc:"Change the text, clock, background and card colors one at a time."},
@@ -49,7 +51,7 @@ const SettingsUI = (()=>{
     const modal = document.querySelector("#settings .modal");
     modal.classList.add("set-modal");
     // split the big Colors section into its parts, and give Google sync its own card
-    if($("holeSeg")) $("holeSeg").before(marker("hole"));
+    const holeTop = $("spacePick") || $("holeSeg"); if(holeTop) holeTop.before(marker("hole"));
     if($("themeGrid")) $("themeGrid").before(marker("colors"));
     const gs = $("tasksUrl") && $("tasksUrl").closest("details");
     if(gs) gs.before(marker("gsync"));

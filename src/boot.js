@@ -24,6 +24,17 @@
     if(th.bg) r.background = th.bg;
     if(localStorage.getItem("lockin-bg")==="blank") document.documentElement.classList.add("no-art-early");   // no flash of art when it's off
   }catch(e){}
+  // A closed Lock In tab that gets reopened (⌘⇧T) should act like a normal new tab, which browsers
+  // never bring back. A reopened tab keeps its sessionStorage; a brand-new tab doesn't. So if this tab has been here
+  // before, isn't being reloaded, and has nothing else in its history, it was reopened: skip it and reopen the
+  // tab before it instead. (Going Back to Lock In from a website isn't affected: that tab has history.)
+  try{
+    const nav = (performance.getEntriesByType("navigation")[0] || {}).type;
+    if(sessionStorage.getItem("lockin-tab") && nav!=="reload" && history.length===1 && window.chrome && chrome.runtime && chrome.runtime.sendMessage){
+      chrome.runtime.sendMessage({type:"reopenedNewTab"});
+    }
+    sessionStorage.setItem("lockin-tab", "1");
+  }catch(e){}
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded", ()=>{ go(); mo.disconnect(); }, {once:true});
   else { go(); mo.disconnect(); }
 })();

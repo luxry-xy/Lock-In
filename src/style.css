@@ -142,7 +142,7 @@ body.boot *, body.boot *::before{transition:none!important;animation:none!import
 .clock svg{height:100%;width:auto;overflow:visible}
 .clock .ampm{font-size:14px;letter-spacing:2px;color:color-mix(in srgb,var(--clock,#f4f4f4) 45%,transparent);margin-bottom:6px}
 .search{width:min(560px,90vw);margin:0}
-.search input{width:100%;font-size:16px;padding:13px 22px;border-radius:999px;text-align:center;
+.search input{width:100%;font-size:16px;padding:13px 44px;border-radius:999px;text-align:center;
   background:color-mix(in srgb,var(--text) 4%,transparent);border:1px solid color-mix(in srgb,var(--text) 12%,transparent);color:var(--text);
   outline:none}
 .search input::placeholder{color:color-mix(in srgb,var(--text) 32%,transparent)}
@@ -206,8 +206,12 @@ main .card{position:relative;transform-origin:50% 0;will-change:transform;
 .art{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
 .art img{position:absolute;user-select:none;-webkit-user-drag:none;filter:grayscale(1) brightness(1.7)}  /* any PNG turns soft white */
 .art .mums {height:64vh;left:-1.5vw;bottom:-7vh;opacity:.075}
+/* fade the bottom of the left flowers out (like the lilies on the right) instead of a hard cut at the edge */
+.art .mums{-webkit-mask-image:linear-gradient(to bottom,#000 52%,transparent 88%);mask-image:linear-gradient(to bottom,#000 52%,transparent 88%)}
 /* orchids hang in from the top-right corner */
 .art .orchid{height:46vh;right:-2vw;top:-6vh;opacity:.07;transform:scaleX(-1) rotate(-14deg)}
+/* fade the orchids out into the top and right edges instead of a hard cut (the picture is flipped, so "to right" here is the screen's right edge) */
+.art .orchid{-webkit-mask-image:linear-gradient(to bottom,transparent 14%,#000 50%),linear-gradient(to right,transparent 2%,#000 24%);mask-image:linear-gradient(to bottom,transparent 14%,#000 50%),linear-gradient(to right,transparent 2%,#000 24%);-webkit-mask-composite:source-in;mask-composite:intersect}
 .art .lily  {height:46vh;right:-4vw;bottom:0;opacity:.07}
 .art .koi  {opacity:.10}
 /* still koi: angled from the very first frame, no animation */
@@ -581,3 +585,124 @@ main .orbit-card:hover{transform:none}
 .k-keyt{font-size:10px;font-weight:700;fill:var(--text)}
 @media (max-width:620px){ .set-head{flex-direction:column;align-items:flex-start} .set-art{width:100%;height:auto;aspect-ratio:200/112} }
 @media (prefers-reduced-motion:reduce){ .k-hi{animation:none} .set-panel.set-in{animation:none} }
+
+/* search: the finished part of a word is highlighted; site logos */
+#search::selection{background:color-mix(in srgb,var(--accent) 38%,transparent);color:var(--text)}
+.search-logo{position:absolute;left:16px;top:24px;width:20px;height:20px;margin-top:-10px;border-radius:5px;background:center/contain no-repeat;
+  opacity:0;transform:scale(.6);transition:opacity .18s ease,transform .25s cubic-bezier(.34,1.5,.64,1);pointer-events:none;z-index:2}
+.search-logo.on{opacity:1;transform:none}
+.hist li .ic .fav{width:16px;height:16px;display:block}
+.fav,.search-logo{background:center/contain no-repeat}
+.fav.sil,.search-logo.sil{filter:brightness(0) invert(1)}                 /* plain white shape until the cut-out is ready */
+html.light .fav.sil,html.light .search-logo.sil{filter:brightness(0)}
+.fav.mono,.search-logo.mono{background:var(--text);-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat}
+.hist li.site .t{font-weight:500}
+
+/* light mode */
+html.light .art img{filter:grayscale(1) brightness(1.7) invert(1)}
+html.light .card,html.light .set-card{box-shadow:0 1px 2px rgba(20,24,35,.05),0 6px 18px rgba(20,24,35,.06)}
+html.light .hist{box-shadow:0 18px 40px rgba(20,24,35,.14)}
+html.light .overlay:not(.lock){background:rgba(30,34,45,.32)}
+
+/* light mode: colors that were made for dark backgrounds get deeper so nothing looks washed out */
+html.light{
+  --accent2:color-mix(in oklab, var(--accent) 78%, #000000);
+  --warn:color-mix(in oklab, var(--accent) 55%, #c2410c);
+  --bad:color-mix(in oklab, var(--accent) 45%, #d11a5c);
+  --cal-good:#12885a; --cal-warn:#b85c0b; --cal-bad:#cc3434;
+  --acc-soft:color-mix(in srgb, var(--accent) 13%, var(--card));
+  --acc-line:color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+html.light .cal-chip.test{background:color-mix(in srgb,var(--cal-bad) 13%,var(--card));color:#a52626}
+html.light .cal-chip{color:var(--text)}
+html.light #search::selection{background:color-mix(in srgb, color-mix(in srgb, var(--accent) 45%, #2f7bff) 32%, transparent);color:var(--text)}
+#search::selection{background:color-mix(in srgb, color-mix(in srgb, var(--accent) 55%, #3b82f6) 45%, transparent);color:var(--text)}
+
+/* ===== task pop-up (click a task in the calendar) ===== */
+.cal-chip[data-key]{cursor:pointer;transition:filter .15s,transform .15s}
+.cal-chip[data-key]:hover{filter:brightness(1.18);transform:translateY(-1px)}
+.cal-chip.tp-from{box-shadow:0 0 0 1.5px var(--accent)}
+#calDay li[data-key] > span:first-child{cursor:pointer}
+#calDay li[data-key] > span:first-child:hover{color:var(--accent)}
+.task-pop{position:fixed;z-index:40;width:min(300px,90vw);background:var(--card);border:1px solid var(--acc-line);border-radius:14px;padding:14px 15px 12px;
+  box-shadow:0 18px 50px rgba(0,0,0,.5);opacity:0;transform:scale(.35);
+  transition:transform .38s cubic-bezier(.34,1.45,.64,1),opacity .2s ease}
+.task-pop.open{opacity:1;transform:none}
+.task-pop.closing{opacity:0;transform:scale(.4);transition:transform .2s ease-in,opacity .18s ease-in}
+.task-pop::before{content:"";position:absolute;left:calc(var(--ax) - 7px);width:12px;height:12px;background:var(--card);border:1px solid var(--acc-line);transform:rotate(45deg)}
+.task-pop[data-side=below]::before{top:-7px;border-right:none;border-bottom:none}
+.task-pop[data-side=above]::before{bottom:-7px;border-left:none;border-top:none}
+.task-pop > *{opacity:0;transform:translateY(5px);transition:opacity .25s ease,transform .3s ease}
+.task-pop.open > *{opacity:1;transform:none}
+.task-pop.open > :nth-child(2){transition-delay:.05s} .task-pop.open > :nth-child(3){transition-delay:.09s}
+.task-pop.open > :nth-child(4){transition-delay:.13s} .task-pop.open > :nth-child(5){transition-delay:.17s}
+.tp-tags{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px}
+.tp-tag{font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--acc-soft);color:var(--accent)}
+.tp-tag.soft{background:color-mix(in srgb,var(--text) 7%,transparent);color:var(--muted)}
+.tp-tag.test{background:color-mix(in srgb,var(--cal-bad) 18%,var(--card));color:var(--cal-bad)}
+.tp-title{font-family:var(--font-head);font-size:16px;font-weight:700;line-height:1.3;color:var(--text)}
+.tp-due{display:flex;gap:7px;align-items:baseline;margin-top:8px;font-size:13px;color:var(--text)}
+.tp-due b{color:var(--accent);font-weight:600;margin-left:4px}
+.tp-due.soon b{color:var(--cal-warn)}
+.tp-ic{font-size:12px}
+.tp-desc{margin-top:9px;font-size:12.5px;line-height:1.5;color:var(--muted);max-height:140px;overflow:auto;padding:8px 10px;border-radius:9px;background:color-mix(in srgb,var(--text) 4%,transparent)}
+.tp-desc.none{font-style:italic}
+.tp-actions{display:flex;justify-content:flex-end;gap:7px;margin-top:11px}
+html.light .task-pop{box-shadow:0 16px 40px rgba(20,24,35,.16)}
+@media (prefers-reduced-motion:reduce){.task-pop,.task-pop > *{transition:none}}
+
+/* ===== "Make a task" button and pop-up ===== */
+.make-task{width:100%;margin-top:14px;display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;border-radius:12px;
+  border:1.5px dashed var(--acc-line);background:color-mix(in srgb,var(--accent) 6%,transparent);color:var(--text);font:inherit;font-weight:600;cursor:pointer;
+  transition:background .2s,border-color .2s,transform .15s}
+.make-task:hover{background:var(--acc-soft);border-color:var(--accent)}
+.make-task:active{transform:scale(.98)}
+.make-task .mt-plus{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:16px;line-height:1;transition:transform .3s cubic-bezier(.34,1.6,.64,1)}
+.make-task:hover .mt-plus,.make-task.tp-from .mt-plus{transform:rotate(90deg)}
+.make-task.tp-from{box-shadow:none;border-color:var(--accent)}
+.make-pop{width:min(320px,90vw);display:flex;flex-direction:column;gap:9px}
+.tp-head{font-family:var(--font-head);font-weight:700;font-size:15px;color:var(--text)}
+.make-pop input,.make-pop textarea{width:100%;box-sizing:border-box;font:inherit;font-size:13.5px}
+.mp-title{font-size:15px !important;font-weight:600}
+.mp-row{display:flex;gap:8px}
+.mp-row label{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
+.mp-row label span{font-size:11px;color:var(--muted);font-weight:600}
+.mp-row label i{font-weight:400;font-style:normal;opacity:.8}
+.tp-edit{margin-top:9px;width:100%;box-sizing:border-box;resize:vertical;min-height:62px;font:inherit;font-size:12.5px;line-height:1.5;padding:8px 10px;border-radius:9px;
+  border:1px solid var(--line);background:color-mix(in srgb,var(--text) 4%,transparent);color:var(--text)}
+.make-pop .tp-edit{margin-top:0}
+.tp-edit:focus{outline:none;border-color:var(--acc-line)}
+.make-pop .tp-actions{margin-top:2px}
+.task-pop.open > :nth-child(6){transition-delay:.21s}
+
+/* light mode: the schedule's text (including times that already passed) stays easy to read */
+html.light .schedule li.past{opacity:.72}
+html.light .schedule li .tm{color:color-mix(in srgb,var(--muted) 70%,var(--text))}
+html.light .schedule li .what{color:var(--text)}
+html.light .schedule li.free .what{color:var(--accent2)}
+
+/* neutron star picker (Settings → Look) */
+.ns-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.ns-tile{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:8px;border-radius:12px;border:1.5px solid var(--line);background:none;color:var(--text);cursor:pointer;text-align:left;font:inherit;transition:border-color .2s,transform .2s}
+.ns-tile svg{width:100%;aspect-ratio:1;border-radius:8px;display:block;margin-bottom:4px;transition:transform .35s cubic-bezier(.34,1.5,.64,1)}
+.ns-tile b{font-size:13px}
+.ns-tile span{font-size:11px;color:var(--muted);line-height:1.35}
+.ns-tile:hover{transform:translateY(-2px);border-color:var(--acc-line)}
+.ns-tile:hover svg{transform:scale(1.03)}
+.ns-tile.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--acc-soft)}
+
+/* black hole or neutron star picker */
+.space-pick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.space-tile{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:8px;border-radius:12px;border:1.5px solid var(--line);background:none;color:var(--text);cursor:pointer;text-align:left;font:inherit;transition:border-color .2s,transform .2s}
+.space-tile svg{width:100%;aspect-ratio:16/10;border-radius:8px;display:block;margin-bottom:4px;transition:transform .35s cubic-bezier(.34,1.5,.64,1)}
+.space-tile b{font-size:13.5px}
+.space-tile span{font-size:11.5px;color:var(--muted);line-height:1.35}
+.space-tile:hover{transform:translateY(-2px);border-color:var(--acc-line)}
+.space-tile:hover svg{transform:scale(1.02)}
+.space-tile.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--acc-soft)}
+.ns-tiles[hidden]{display:none}
+.ns-tiles{animation:setIn .3s cubic-bezier(.22,1,.36,1)}
+
+/* my own scene: just an example picture, Choose file and Remove */
+.scene-simple{display:flex;flex-direction:column;gap:10px}
+.scene-ref{width:100%;max-width:420px;height:auto;display:block;border-radius:12px}

@@ -16,6 +16,7 @@ function doGet(e) {
       } else {
         ev = cal.createAllDayEvent(p.title, new Date(d[0], d[1] - 1, d[2]));
       }
+      if (p.desc) ev.setDescription(String(p.desc));
       return out({ ok: true, id: ev.getId(), calendar: cal.getName() });
     }
     if (p.action === 'deleteEvent') {
@@ -23,6 +24,20 @@ function doGet(e) {
       var found = c.getEventById(p.id);
       if (found) found.deleteEvent();
       return out({ ok: true });
+    }
+    // ---- Google Calendar: mark something done / not done (puts a ✓ in front of the title) ----
+    if (p.action === 'doneEvent' || p.action === 'undoneEvent') {
+      var ev = null;
+      var first = (p.cal && CalendarApp.getCalendarById(p.cal)) || CalendarApp.getDefaultCalendar();
+      ev = first.getEventById(p.id);
+      if (!ev) {
+        var cals = CalendarApp.getAllOwnedCalendars();
+        for (var i = 0; i < cals.length && !ev; i++) ev = cals[i].getEventById(p.id);
+      }
+      if (!ev) return out({ ok: false, error: 'event not found' });
+      var title = ev.getTitle().replace(/^\u2713\s*/, '');
+      ev.setTitle(p.action === 'doneEvent' ? '\u2713 ' + title : title);
+      return out({ ok: true, title: ev.getTitle() });
     }
     // ---- Google Tasks ----
     if (p.action === 'complete') {

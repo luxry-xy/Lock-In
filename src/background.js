@@ -167,3 +167,21 @@ chrome.alarms.onAlarm.addListener(async a=>{
 chrome.storage.onChanged.addListener((ch, area)=>{ if(area==="local" && ch.session) sessionChanged(ch.session.newValue); });
 chrome.notifications?.onClicked.addListener(()=> chrome.tabs.create({url: PAGE}));
 chrome.runtime.onStartup.addListener(async ()=>{ const {session} = await chrome.storage.local.get("session"); sessionChanged(session); });
+
+// A reopened Lock In tab (⌘⇧T) closes itself and brings back the tab you closed before it, like a
+// normal new tab would. Not in the first 20 seconds after the browser starts (that's "continue where you left off"),
+// and only for the tab you're looking at.
+chrome.runtime.onStartup.addListener(()=>{ try{ chrome.storage.session.set({startedAt:Date.now()}).catch(()=>{}); }catch(e){} });
+chrome.runtime.onMessage.addListener((msg, sender)=>{
+  if(!(msg && msg.type==="reopenedNewTab" && sender.tab)) return;
+  const tabId = sender.tab.id;
+  (async ()=>{
+    const {startedAt=0} = chrome.storage.session ? await chrome.storage.session.get("startedAt").catch(()=>({})) : {};
+    if(Date.now() - startedAt < 20e3 || !sender.tab.active) return;
+    if(chrome.sessions){
+      const recent = await chrome.sessions.getRecentlyClosed({maxResults:1}).catch(()=>[]);
+      if(recent.length) await chrome.sessions.restore().catch(()=>{});
+    }
+    chrome.tabs.remove(tabId).catch(()=>{});
+  })();
+});

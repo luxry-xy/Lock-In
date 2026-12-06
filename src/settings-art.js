@@ -10,6 +10,20 @@ const LOCKIN_ART = (()=>{
   const stars = (pts)=> pts.map(([x,y,r])=>`<circle class="k-star" cx="${x}" cy="${y}" r="${r||.9}"/>`).join("");
 
   return {
+    // light and dark
+    mode: svg(`
+      <clipPath id="kmodeL"><rect x="0" y="0" width="100" height="112"/></clipPath>
+      <clipPath id="kmodeR"><rect x="100" y="0" width="100" height="112"/></clipPath>
+      <g clip-path="url(#kmodeL)"><rect class="k-card" x="22" y="14" width="156" height="72" rx="10" style="fill:#f4f5f8;stroke:#dfe2e8"/>
+        <rect x="34" y="50" width="56" height="5" rx="2.5" fill="#c9ced8"/><rect x="34" y="62" width="40" height="5" rx="2.5" fill="#dde1e8"/>
+        <circle cx="56" cy="32" r="7" fill="#f5b301"/>${[0,45,90,135,180,225,270,315].map(d=>`<path d="M56 32m${(Math.cos(d*Math.PI/180)*10).toFixed(1)} ${(Math.sin(d*Math.PI/180)*10).toFixed(1)}l${(Math.cos(d*Math.PI/180)*3).toFixed(1)} ${(Math.sin(d*Math.PI/180)*3).toFixed(1)}" stroke="#f5b301" stroke-width="2" stroke-linecap="round"/>`).join("")}</g>
+      <g clip-path="url(#kmodeR)"><rect class="k-card" x="22" y="14" width="156" height="72" rx="10" style="fill:#171a21;stroke:#2a2f39"/>
+        <rect x="110" y="50" width="56" height="5" rx="2.5" fill="#3a404c"/><rect x="110" y="62" width="40" height="5" rx="2.5" fill="#2c313b"/>
+        <path d="M150 24a9 9 0 1 0 6 15a7 7 0 1 1-6-15z" fill="#e8eaf0"/></g>
+      <path d="M100 14v72" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="3 3"/>
+      <rect x="78" y="92" width="44" height="14" rx="7" class="k-line"/>
+      <circle class="k-acc k-hi" cx="114" cy="99" r="5.5"/>`),
+
     // buttons, checks and highlights change color
     accent: svg(`
       ${card(36,14,104,70,'opacity=".5"')}

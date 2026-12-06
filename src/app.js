@@ -23,11 +23,15 @@ const HOME_DEFAULT = 960;   // 4:00 pm
 
 // ===== theme colors (⚙︎ Settings → Colors) =====
 const THEME_DEFAULTS = {text:"#e8eaf0", muted:"#8b91a1", clock:"#f4f4f4", bg:"#0f1115", card:"#171a21"};
+const THEME_LIGHT = {text:"#1b1e25", muted:"#5f6674", clock:"#17191e", bg:"#f3f4f7", card:"#ffffff"};   // light mode
+const prefersLight = ()=> !!(window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches);
 const lum = (hex)=>{ const n=parseInt(String(hex).slice(1),16); return (0.299*(n>>16&255)+0.587*(n>>8&255)+0.114*(n&255))/255; };
-function setThemeVars(th){
-  const t = {...THEME_DEFAULTS, ...(th||{})}, root = document.documentElement, r = root.style;
+function setThemeVars(th, mode){
+  const base = mode==="light" ? THEME_LIGHT : THEME_DEFAULTS;
+  const t = {...base, ...(th||{})}, root = document.documentElement, r = root.style;
   for(const k of ["text","muted","clock","bg","card"]) r.setProperty("--"+k, t[k]);
-  if(th && Object.keys(th).length) r.setProperty("--line", `color-mix(in srgb, ${t.text} 11%, ${t.card})`); else r.removeProperty("--line");
+  const custom = th && Object.keys(th).some(k=>k in base && th[k]!==base[k]);
+  if(custom || mode==="light") r.setProperty("--line", `color-mix(in srgb, ${t.text} ${mode==="light" ? 13 : 11}%, ${t.card})`); else r.removeProperty("--line");
   r.background = t.bg;
   root.classList.toggle("light", lum(t.bg) > 0.6);
 }
@@ -39,7 +43,7 @@ function setThemeVars(th){
   try{                                                                   // no flash of the wrong colors/background
     const bg = localStorage.getItem("lockin-bg");
     if(bg==="blank") document.body.classList.add("no-art");
-    const th = JSON.parse(localStorage.getItem("lockin-theme")||"{}"); setThemeVars(th);
+    const th = JSON.parse(localStorage.getItem("lockin-theme")||"{}"); setThemeVars(th, th._mode);
     const w = bg==="custom" && localStorage.getItem("lockin-wall");
     if(w){ $("wallImg").style.backgroundImage = `url("${w}")`; document.body.classList.add("has-wall"); }
   }catch(e){}
@@ -49,7 +53,8 @@ function setThemeVars(th){
 })();
 
 let state = { tasks:[], calDone:{}, arrival:{}, templates:{}, dayPlans:{}, sleepLog:[], accent:"#7c9cff", dim:45, lockText:100,
-              taskTab:"tasks", hole:"original", sceneTint:false, projects:[], reviews:[], focusLog:{}, blockSite:false,
+              taskTab:"tasks", hole:null, holeTheme:false, sceneTint:false, nstar:"both", space:null, mode:"dark", themeLight:{}, doneQueue:[], doneCatchUp:false,
+              projects:[], reviews:[], focusLog:{}, blockSite:false,
               bg:"art", wall:"", wallDim:35, wallBw:false, theme:{}, googleSuggest:true, hintsSeen:false, setupDone:false,
               categories:null, homeOn:null, homeBase:960, homeDays:"weekdays", focusMin:25, notes:"", noteList:[], searchHist:[], dueItems:[], classes:null, skills:[], tasksUrl:"", gtasks:null, gtasksAt:0, gtasksError:"",
               todoUrl:"", todoCache:null, todoAt:0, todoError:"", todoDone:{},
@@ -141,13 +146,14 @@ function upcomingItems(all){
   const today = new Date(logical().date);
   const oldest = new Date(today); oldest.setDate(oldest.getDate()-3);
   const out = [], seen = new Set();
+  const myDesc = {}; for(const t of (state.dueItems||[])) if(t.desc) myDesc[t.title.toLowerCase()+"|"+t.date] = t.desc;
   if(state.todoUrl && state.todoCache) for(const e of state.todoCache){
     const d = new Date(e.start), key = "c|"+e.uid+"|"+e.start;
     if(state.todoDone[key]) continue;
     const day = new Date(d); day.setHours(0,0,0,0);
     if((state.dueItems||[]).some(x=>x.done && x.title.toLowerCase()===cleanTitle(e.title).toLowerCase() && x.date===ymd(day))) continue;
     if(!all && day < oldest) continue;
-    out.push({key, uid:key, title:cleanTitle(e.title), date:d, allDay:e.allDay, src:"cal"});
+    out.push({key, uid:key, title:cleanTitle(e.title), date:d, allDay:e.allDay, src:"cal", calUid:e.uid, desc:e.desc || myDesc[cleanTitle(e.title).toLowerCase()+"|"+ymd(day)] || ""});
     seen.add(cleanTitle(e.title).toLowerCase()+"|"+ymd(day));
   }
   for(const t of (state.dueItems||[])){                                 // things added right here in Lock In
@@ -157,7 +163,7 @@ function upcomingItems(all){
     const dt = new Date(y, m-1, d, ...(t.time ? t.time.split(":").map(Number) : [0,0]));
     const day = new Date(y, m-1, d);
     if(!all && day < oldest) continue;
-    out.push({key:"l|"+t.id, uid:"l|"+t.id, title:t.title, date:dt, allDay:!t.time, src:"local", local:t, pending:!t.synced});
+    out.push({key:"l|"+t.id, uid:"l|"+t.id, title:t.title, date:dt, allDay:!t.time, src:"local", local:t, pending:!t.synced, desc:t.desc||""});
     seen.add(t.title.toLowerCase()+"|"+t.date);
   }
   if(state.tasksUrl && state.gtasks) for(const t of state.gtasks){
@@ -660,7 +666,7 @@ function renderUpcoming(anim){
     if(dnum<1 || dnum>days){ html += `<div class="cal-cell blank"></div>`; continue; }
     const k = `${y}-${pad(m+1)}-${pad(dnum)}`, its = byDay[k] || [];
     const cls = ["cal-cell", k===todayK?"today":"", k<todayK?"past":"", k===calSel?"sel":""].join(" ");
-    const chips = its.slice(0,2).map(it=>`<span class="cal-chip ${isTestTitle(it.title)?"test":""}" title="${esc(it.title)}">${esc(it.title)}</span>`).join("")
+    const chips = its.slice(0,2).map(it=>`<span class="cal-chip ${isTestTitle(it.title)?"test":""}" data-key="${esc(it.key)}" title="${esc(it.title)}">${esc(it.title)}</span>`).join("")
       + (its.length>2 ? `<span class="cal-more">+${its.length-2} more</span>` : "");
     html += `<button class="${cls}" data-d="${k}"><span class="n">${dnum}</span>${chips}</button>`;
   }
@@ -709,11 +715,13 @@ $("calGrid").addEventListener("wheel", e=>{
 }, {passive:false});
 $("calGrid").addEventListener("click", e=>{
   const c = e.target.closest(".cal-cell[data-d]"); if(!c) return;
-  calSel = c.dataset.d; renderUpcoming();
+  const chip = e.target.closest(".cal-chip[data-key]");
+  if(calSel !== c.dataset.d){ calSel = c.dataset.d; renderUpcoming(); }
+  if(chip){ const again = document.querySelector(`#calGrid .cal-chip[data-key="${CSS.escape(chip.dataset.key)}"]`); openTaskPop(chip.dataset.key, again || chip); }
 });
 $("calDay").addEventListener("click", async e=>{
-  if(e.target.matches(".addhere")){ $("gcalDate").value = e.target.dataset.d; $("gcalText").focus(); return; }
-  if(!e.target.matches(".chk")) return;
+  if(e.target.matches(".addhere")){ openMakePop(e.target, e.target.dataset.d); return; }
+  if(!e.target.matches(".chk")){ const li = e.target.closest("li[data-key]"); if(li) openTaskPop(li.dataset.key, li.firstElementChild || li); return; }
   const li = e.target.closest("li[data-key]"); const it = upcomingItems(true).find(x=>x.key===li.dataset.key); if(!it) return;
   li.style.transition = "opacity .3s"; li.style.opacity = .3;
   if(it.src==="local"){ it.local.done = true; await save("dueItems"); }
@@ -721,6 +729,165 @@ $("calDay").addEventListener("click", async e=>{
   if(it.src==="gt"){ gtasksCall({action:"complete", list:it.gt.list, id:it.gt.id}).then(async r=>{ if(r.ok){ state.gtasks = state.gtasks.filter(x=>x!==it.gt); await save("gtasks"); } }).catch(()=>{}); }
   setTimeout(renderAll, 250);
 });
+
+// ===== Task pop-up: click a task in the calendar (or the list under it) to see what it is and when it's due =====
+// It grows out of the task you clicked, and shrinks back into it when it closes.
+let popKey = null;
+function relDay(d){
+  const a = new Date(d); a.setHours(0,0,0,0); const b = new Date(logical().date); b.setHours(0,0,0,0);
+  const n = Math.round((a - b)/864e5);
+  return n===0 ? "today" : n===1 ? "tomorrow" : n===-1 ? "yesterday" : n > 0 ? `in ${n} days` : `${-n} days ago`;
+}
+function openTaskPop(key, anchor){
+  const it = upcomingItems(true).find(x=>x.key===key); if(!it || !anchor) return;
+  closeTaskPop(true);
+  popKey = key;
+  const pop = document.createElement("div"); pop.className = "task-pop"; pop.id = "taskPop"; pop.setAttribute("role","dialog");
+  const test = isTestTitle(it.title), subj = detectSubject(it.title);
+  const src = it.src==="cal" ? "To-do calendar" : it.src==="gt" ? (it.list && it.list!=="My Tasks" ? it.list : "Google Tasks") : "Added in Lock In";
+  const desc = (it.src==="gt" ? (it.gt && it.gt.notes) : it.desc || "") || "";
+  const when = it.date
+    ? `${it.date.toLocaleDateString(undefined,{weekday:"long", month:"short", day:"numeric"})}${!it.allDay ? " · " + it.date.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}) : ""}`
+    : "No due date";
+  const rel = it.date ? relDay(it.date) : "";
+  const soon = it.date && /today|tomorrow|ago/.test(rel);
+  pop.innerHTML = `
+    <div class="tp-tags">${test ? `<span class="tp-tag test">Test</span>` : ""}${subj && subj!=="Other" ? `<span class="tp-tag">${esc(subj)}</span>` : ""}<span class="tp-tag soft">${esc(src)}</span></div>
+    <div class="tp-title">${esc(it.title)}</div>
+    <div class="tp-due ${soon ? "soon" : ""}"><span class="tp-ic">🗓</span><span>${esc(when)}${rel ? ` <b>${rel}</b>` : ""}</span></div>
+    ${it.src==="local"
+      ? `<textarea class="tp-edit" rows="3" placeholder="Add a description…">${esc(desc)}</textarea>`
+      : `<div class="tp-desc ${desc ? "" : "none"}">${desc ? esc(desc.trim()).replace(/\n/g,"<br>") : "No description. Add one in Google Calendar and it shows up here."}</div>`}
+    <div class="tp-actions"><button class="ghost mini tp-close">Close</button><button class="primary mini tp-done">✓ Done</button></div>`;
+  document.body.appendChild(pop);
+  anchor.classList.add("tp-from");
+  pop._anchor = anchor;
+  placeTaskPop(pop);
+  requestAnimationFrame(()=>pop.classList.add("open"));
+  pop.querySelector(".tp-close").onclick = ()=>closeTaskPop();
+  const ed = pop.querySelector(".tp-edit");
+  if(ed){ let tm; ed.addEventListener("input", ()=>{ clearTimeout(tm); tm = setTimeout(async ()=>{ it.local.desc = ed.value; await save("dueItems"); }, 300); }); }
+  pop.querySelector(".tp-done").onclick = async ()=>{
+    closeTaskPop(); await markItemDone(it, true);
+    if(it.src==="gt"){ gtasksCall({action:"complete", list:it.gt.list, id:it.gt.id}).then(async r=>{ if(r.ok){ state.gtasks = state.gtasks.filter(x=>x!==it.gt); await save("gtasks"); } }).catch(()=>{}); }
+    setTimeout(renderAll, 250);
+  };
+}
+// next to the task (below it, or above if there's no room), growing out of that spot
+function placeTaskPop(pop){
+  const r = pop._anchor.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight, gap = 10;
+  let left = r.left + r.width/2 - pw/2, top = r.bottom + gap, below = true;
+  if(top + ph > innerHeight - 12 && r.top - gap - ph > 12){ top = r.top - gap - ph; below = false; }
+  left = Math.max(12, Math.min(innerWidth - pw - 12, left));
+  pop.style.left = left + "px"; pop.style.top = top + "px";
+  const ox = r.left + r.width/2 - left, oy = below ? -gap : ph + gap;
+  pop.style.transformOrigin = `${ox}px ${oy}px`;
+  pop.style.setProperty("--ax", Math.max(16, Math.min(pw-16, ox)) + "px"); pop.dataset.side = below ? "below" : "above";
+  return r.bottom > 0 && r.top < innerHeight;                    // is the task still on screen?
+}
+// "Make a task": the same pop-up, growing out of the button, with the title, due date, time and a description
+function openMakePop(anchor, date){
+  closeTaskPop(true);
+  const pop = document.createElement("form"); pop.className = "task-pop make-pop"; pop.id = "taskPop"; pop.setAttribute("role","dialog");
+  pop.innerHTML = `
+    <div class="tp-head">New task</div>
+    <input class="mp-title" placeholder="What's due? e.g. history essay" autocomplete="off" required>
+    <div class="mp-row"><label><span>Due</span><input type="date" class="mp-date" required></label><label><span>Time <i>(optional)</i></span><input type="time" class="mp-time"></label></div>
+    <textarea class="tp-edit mp-desc" rows="3" placeholder="Description (optional): what to bring, chapters, notes…"></textarea>
+    <div class="tp-actions"><button type="button" class="ghost mini tp-close">Cancel</button><button class="primary mini">Add task</button></div>`;
+  document.body.appendChild(pop);
+  pop.querySelector(".mp-date").value = date || ymd(logical().date);
+  anchor.classList.add("tp-from"); pop._anchor = anchor;
+  placeTaskPop(pop);
+  requestAnimationFrame(()=>pop.classList.add("open"));
+  setTimeout(()=>pop.querySelector(".mp-title").focus({preventScroll:true}), 60);
+  pop.querySelector(".tp-close").onclick = ()=>closeTaskPop();
+  pop.addEventListener("submit", async e=>{
+    e.preventDefault();
+    const title = pop.querySelector(".mp-title").value.trim(); if(!title) return;
+    const d = pop.querySelector(".mp-date").value || ymd(logical().date), t = pop.querySelector(".mp-time").value || null, desc = pop.querySelector(".mp-desc").value.trim();
+    closeTaskPop();
+    await addDueItem(title, d, t, desc);
+  });
+}
+$("makeTaskBtn").onclick = (e)=>{ if($("taskPop") && $("taskPop")._anchor===e.currentTarget) return closeTaskPop(); openMakePop(e.currentTarget, calSel); };
+function closeTaskPop(now){
+  const pop = $("taskPop"); if(!pop) return;
+  popKey = null; pop.id = "";
+  if(pop._anchor) pop._anchor.classList.remove("tp-from");
+  if(now){ pop.remove(); return; }
+  pop.classList.remove("open"); pop.classList.add("closing");
+  setTimeout(()=>pop.remove(), 220);
+}
+document.addEventListener("mousedown", e=>{ if($("taskPop") && !e.target.closest(".task-pop, .cal-chip[data-key], #calDay li[data-key], #makeTaskBtn, .addhere")) closeTaskPop(); }, true);
+document.addEventListener("keydown", e=>{ if(e.key==="Escape" && $("taskPop")){ e.stopPropagation(); closeTaskPop(); } }, true);
+// scrolling moves it along with the task; it closes once the task scrolls out of view
+window.addEventListener("scroll", ()=>{ const p = $("taskPop"); if(p && p._anchor && !placeTaskPop(p)) closeTaskPop(); }, {passive:true});
+window.addEventListener("resize", ()=>{ const p = $("taskPop"); if(p && p._anchor) placeTaskPop(p); });
+
+// ===== Checking things off → Google Calendar =====
+// A task that came from your To-do calendar (or one you added with "Add something due") gets a ✓ in front of
+// its title in Google Calendar when you check it off, and loses it if you uncheck it. If Google is blocked
+// (school Wi-Fi), the change waits in a queue and goes through on the next sync.
+const norm = (s)=> String(s||"").toLowerCase().replace(/^\s*✓\s*/,"").replace(/\s+/g," ").trim();
+function calRefOf(it){
+  if(!it) return null;
+  if(it.src==="cal" && it.calUid) return it.calUid;
+  if(it.src==="local" && it.local && it.local.eventId) return it.local.eventId;
+  return null;
+}
+// which calendar item a task is about: the suggestion it came from (if it's that same thing), or one with the same name
+function linkedItem(t){
+  const items = upcomingItems(true);
+  return (t.recoUid && items.find(x=>x.uid===t.recoUid && norm(x.title)===norm(t.text)))
+      || items.find(x=>norm(x.title)===norm(t.text)) || null;
+}
+async function markItemDone(it, done){
+  if(it.src==="local"){ it.local.done = done; await save("dueItems"); }
+  else if(done) { state.todoDone[it.key] = true; await save("todoDone"); }
+  else { delete state.todoDone[it.key]; await save("todoDone"); }
+  const id = calRefOf(it); if(id) queueDone(id, done);
+}
+async function syncTaskDone(t){
+  if(t.done){
+    const it = linkedItem(t); if(!it) return;
+    t.calLink = {key:it.key, id:calRefOf(it), local:it.src==="local" ? it.local.id : null};
+    await markItemDone(it, true);
+  } else if(t.calLink){                                             // unchecked: undo it everywhere
+    const L = t.calLink; t.calLink = null;
+    if(L.local){ const d = (state.dueItems||[]).find(x=>x.id===L.local); if(d){ d.done = false; await save("dueItems"); } }
+    else { delete state.todoDone[L.key]; await save("todoDone"); }
+    if(L.id) queueDone(L.id, false);
+  }
+}
+async function queueDone(id, done){
+  state.doneQueue = (state.doneQueue||[]).filter(x=>x.id!==id).concat({id, done});
+  await save("doneQueue"); flushDone();
+}
+let flushChain = Promise.resolve(), oldScriptWarned = false;
+// every call waits its turn, so nothing checked off is ever skipped
+function flushDone(){ flushChain = flushChain.then(flushOnce, flushOnce); return flushChain; }
+async function flushOnce(){
+  if(!state.tasksUrl || !(state.doneQueue||[]).length) return;
+  for(const q of [...state.doneQueue]){
+    let r;
+    try{ r = await gtasksCall({action: q.done ? "doneEvent" : "undoneEvent", id:q.id, cal:todoCalendarId()||null}); }
+    catch(e){ return; }                                             // offline or blocked: try again next sync
+    // sent, or the event is gone, or the script is too old to know this action → stop retrying it
+    if(r && (r.ok || /not found/i.test(r.error||"") || Array.isArray(r.tasks))){
+      state.doneQueue = (state.doneQueue||[]).filter(x=>!(x.id===q.id && x.done===q.done));
+      await save("doneQueue");
+      if(Array.isArray(r.tasks) && !oldScriptWarned){ oldScriptWarned = true;
+        toast("Update your Google script", "To ✓ things in Google Calendar when you check them off: Settings → Copy script → paste it at script.google.com → Deploy → Manage deployments → ✎ → New version → Deploy."); }
+    }
+  }
+}
+// things you already checked off before this existed: catch them up once
+async function catchUpDone(){
+  if(state.doneCatchUp || !state.tasksUrl) return;
+  for(const t of state.tasks) if(t.done && !t.calLink) await syncTaskDone(t);
+  state.doneCatchUp = true; await save("doneCatchUp"); await save("tasks");
+}
 
 async function gtasksCall(params){
   const u = new URL(state.tasksUrl);
@@ -754,7 +921,7 @@ async function syncTodo(force){
     if(!text.includes("BEGIN:VCALENDAR")) throw new Error("that link isn't an iCal address");
     const from = new Date(); from.setHours(0,0,0,0); from.setDate(1); from.setMonth(from.getMonth()-2);
     const to = new Date(from); to.setMonth(to.getMonth()+15);   // two months back, a year ahead — for the month calendar
-    state.todoCache = ICal.expand(ICal.parse(text), from, to).map(e=>({uid:e.uid, title:e.title, start:e.start.getTime(), allDay:e.allDay}));
+    state.todoCache = ICal.expand(ICal.parse(text), from, to).map(e=>({uid:e.uid, title:e.title, start:e.start.getTime(), allDay:e.allDay, desc:(e.desc||"").slice(0,600)}));
     state.todoAt = Date.now(); state.todoError = "";
     await save("todoCache"); await save("todoAt");
   }catch(e){ state.todoError = e.message; }
@@ -793,7 +960,6 @@ async function syncCalendar(force){
 }
 
 // Add something due — saved right here (no Google Calendar tab), then a little pop-up confirms it
-$("gcalDate").value = ymd(logical().date);
 let toastTimer = null;
 function toast(title, sub, undo){
   const t = $("toast");
@@ -818,7 +984,7 @@ async function syncDueItems(){
   try{
     for(const t of (state.dueItems||[]).filter(x=>!x.synced && !x.done)){
       try{
-        const r = await gtasksCall({action:"addEvent", title:t.title, date:t.date, time:t.time||null, cal:todoCalendarId()||null});
+        const r = await gtasksCall({action:"addEvent", title:t.title, date:t.date, time:t.time||null, desc:t.desc||"", cal:todoCalendarId()||null});
         if(r && r.ok){ t.synced = true; t.eventId = r.id; sent++; }
         else { failed++; t.syncError = (r && r.error) || "not saved"; }
       }catch(e){ failed++; t.syncError = e.message; break; }            // network blocked — try again later
@@ -829,13 +995,9 @@ async function syncDueItems(){
   return {sent, failed};
 }
 
-$("gcalForm").addEventListener("submit", async (e)=>{
-  e.preventDefault();
-  const title = $("gcalText").value.trim(); if(!title) return;
-  const date = $("gcalDate").value || ymd(logical().date), time = $("gcalTime").value || null;
-  const item = {id:Math.random().toString(36).slice(2), title, date, time};
+async function addDueItem(title, date, time, desc){
+  const item = {id:Math.random().toString(36).slice(2), title, date, time, desc:desc||""};
   state.dueItems = [...(state.dueItems||[]), item]; await save("dueItems");
-  $("gcalText").value = ""; $("gcalTime").value = "";
   calSel = date; const [y,m] = date.split("-").map(Number);              // jump the calendar to that day
   calView = {y, m:m-1}; const t = logical().date; calUserMoved = !(t.getFullYear()===y && t.getMonth()===m-1);
   renderAll();
@@ -851,7 +1013,8 @@ $("gcalForm").addEventListener("submit", async (e)=>{
   const r = await syncDueItems(); renderAll();
   const line = item.synced ? `<br>Added to Google Calendar ✓` : `<br>Saved here · will add to Google Calendar when it can reach Google`;
   if($("toast").classList.contains("show")) toast(`Added “${title}”`, dueLabel(date, time) + line, undo);
-});
+  return item;
+}
 
 // ===== Sleep log =====
 // End-of-day check-in: finish or move today's open tasks, then log sleep
@@ -1066,7 +1229,16 @@ function onColor(hex){
 function applyAccent(){
   const root = document.documentElement.style;
   if(state.accent==="system" && SYS_OK){ root.setProperty("--accent","AccentColor"); root.setProperty("--on-accent","AccentColorText"); }
-  else { const c = /^#[0-9a-f]{6}$/i.test(state.accent) ? state.accent : "#7c9cff"; root.setProperty("--accent",c); root.setProperty("--on-accent",onColor(c)); $("customColor").value=c; }
+  else {
+    const c = /^#[0-9a-f]{6}$/i.test(state.accent) ? state.accent : "#7c9cff";
+    // in light mode a very light accent (white, pale yellow…) would vanish, so it's shown as a deeper shade of itself
+    let shown = c;
+    if(typeof curMode==="function" && curMode()==="light" && lum(c) > .62){
+      const n = parseInt(c.slice(1),16), k = Math.max(.35, 1 - (lum(c) - .38)*1.15);
+      shown = "#" + [n>>16&255, n>>8&255, n&255].map(v=>Math.round(v*k*.62).toString(16).padStart(2,"0")).join("");
+    }
+    root.setProperty("--accent",shown); root.setProperty("--on-accent",onColor(shown)); $("customColor").value=c;
+  }
   $("swatches").innerHTML = (SYS_OK?`<button class="sys ${state.accent==="system"?"on":""}" data-c="system" title="Match my system accent color"></button>`:"")
     + PRESETS.map(c=>`<button style="background:${c}" class="${state.accent===c?"on":""}" data-c="${c}" title="${c}"></button>`).join("");
 }
@@ -1086,8 +1258,27 @@ function applyHoleTheme(){
   const rgb = holeThemeColor();
   try{ localStorage.setItem("lockin-hole", rgb ? JSON.stringify(rgb) : ""); }catch(e){}   // so the next tab starts in these colors
   if(typeof OrbitScene!=="undefined") OrbitScene.setTheme(rgb);
+  // black hole or neutron star (your pick, in either light or dark mode), and which kind of neutron star
+  if(!state.space) state.space = curMode()==="light" ? "neutron" : "blackhole";       // keeps what you were seeing before
+  const ns = state.nstar || "both", neutron = state.space==="neutron";
+  document.querySelectorAll("#spacePick [data-space]").forEach(b=>b.classList.toggle("on", b.dataset.space===state.space));
+  document.querySelectorAll("#nsTiles [data-ns]").forEach(b=>b.classList.toggle("on", b.dataset.ns===ns));
+  $("nsTiles").hidden = !neutron;
+  try{ localStorage.setItem("lockin-nstar", ns); localStorage.setItem("lockin-hole-white", neutron ? "1" : ""); }catch(e){}
+  if(typeof OrbitScene!=="undefined"){ if(OrbitScene.setStar) OrbitScene.setStar(ns); OrbitScene.setWhite(neutron); }
 }
-$("holeSeg").addEventListener("click", async e=>{ const b = e.target.closest("[data-hole]"); if(!b) return; state.hole = b.dataset.hole; await save("hole"); applyHoleTheme(); });
+$("spacePick").addEventListener("click", async e=>{ const b = e.target.closest("[data-space]"); if(!b) return; state.space = b.dataset.space; await save("space"); applyHoleTheme(); });
+$("nsTiles").addEventListener("click", async e=>{ const b = e.target.closest("[data-ns]"); if(!b) return; state.nstar = b.dataset.ns; await save("nstar"); applyHoleTheme(); });
+$("holeSeg").addEventListener("click", async e=>{ const b = e.target.closest("[data-hole]"); if(!b) return; state.hole = b.dataset.hole; await save("hole"); applyHoleTheme();
+  // "My own scene" opens the guide on the website: the prompt, and how to make one with Claude
+  if(b.dataset.hole==="custom") window.open("https://luxry-xy.github.io/Lock-In/guide.html#scene", "_blank", "noopener");
+});
+// the two buttons that are left: they use the same file picker and remove button as before
+$("scenePickNew").onclick = ()=> $("scenePick").click();
+$("sceneRemoveNew").onclick = ()=> $("sceneRemove").click();
+new MutationObserver(()=>{ $("sceneRemoveNew").style.display = $("sceneRemove").style.display; }).observe($("sceneRemove"), {attributes:true, attributeFilter:["style"]});
+$("sceneRemoveNew").style.display = $("sceneRemove").style.display;
+$("guideBtn").onclick = ()=>{ $("settings").classList.add("hidden"); loadExtras().then(()=>setTimeout(()=>Guide.start(), 150)); };
 $("swatches").addEventListener("click", e=>{ const c=e.target.dataset.c; if(c) setAccent(c); });
 $("customColor").addEventListener("input", e=>setAccent(e.target.value));
 // keep all open tabs in sync when you change color/tasks in one
@@ -1096,7 +1287,17 @@ if(hasChrome && chrome.storage.onChanged) chrome.storage.onChanged.addListener(a
   if(ch.session) sessionFromStorage(ch.session.newValue);
   if(Object.keys(ch).every(k=>k==="syncLease" || k==="captureQueue" || k==="session")) return;      // bookkeeping only
   if(document.hidden){ staleTab = true; return; }                                  // catch up when you look at this tab
-  await load(); applyClasses(); applyAccent(); applyTheme(); if(ch.bg||ch.wall||ch.wallDim||ch.wallBw) applyBg(); if(ch.hole||ch.accent||ch.sceneTint) applyHoleTheme(); renderAll(); });
+  // Take only the settings that actually changed, straight from the change itself. (Re-reading everything
+  // could land after a newer edit in this tab and quietly undo it.) Our own saves match what we have → nothing to do.
+  let changed = false;
+  for(const [k, c] of Object.entries(ch)){
+    if(!(k in state) || c.newValue===undefined) continue;
+    if(JSON.stringify(c.newValue) === JSON.stringify(state[k])) continue;
+    state[k] = c.newValue; changed = true;
+  }
+  if(!changed) return;
+  if(ch.hole || ch.holeTheme || ch.accent || ch.sceneTint || ch.nstar || ch.space) applyHoleTheme();
+  applyClasses(); applyAccent(); applyTheme(); if(ch.bg||ch.wall||ch.wallDim||ch.wallBw) applyBg(); renderAll(); });
 
 // ===== Search bar (cursor is put here on every new tab) =====
 // Search history: what you've searched from this bar (kept only in this browser). Up to 5 matches show as you type.
@@ -1135,6 +1336,124 @@ function browserSearches(q){
     });
   });
 }
+// ===== Inline completion (like Google/Chrome): finish what you're typing, with the added part highlighted =====
+// Sites get their logo. Completions come from sites you visit most, well-known sites, your past searches, then Google.
+const SITES = [
+  ["google.com",["google"]], ["youtube.com",["youtube","yt"]], ["mail.google.com",["gmail"]],
+  ["drive.google.com",["drive","google drive"]], ["docs.google.com",["docs","google docs"]],
+  ["classroom.google.com",["classroom","google classroom"]], ["calendar.google.com",["google calendar"]],
+  ["github.com",["github"]], ["chatgpt.com",["chatgpt"]], ["claude.ai",["claude"]], ["reddit.com",["reddit"]],
+  ["wikipedia.org",["wikipedia","wiki"]], ["amazon.com",["amazon"]], ["netflix.com",["netflix"]], ["spotify.com",["spotify"]],
+  ["instagram.com",["instagram","insta"]], ["x.com",["twitter"]], ["discord.com",["discord"]], ["canva.com",["canva"]],
+  ["quizlet.com",["quizlet"]], ["khanacademy.org",["khan academy","khan"]], ["desmos.com",["desmos"]], ["onshape.com",["onshape"]],
+  ["notion.so",["notion"]], ["outlook.com",["outlook"]], ["apple.com",["apple"]], ["pinterest.com",["pinterest"]],
+  ["twitch.tv",["twitch"]], ["linkedin.com",["linkedin"]], ["espn.com",["espn"]], ["collegeboard.org",["college board","collegeboard"]],
+  ["apclassroom.collegeboard.org",["ap classroom"]], ["gemini.google.com",["gemini"]], ["maps.google.com",["google maps","maps"]],
+  ["translate.google.com",["google translate","translate"]], ["slides.google.com",["slides","google slides"]], ["sheets.google.com",["sheets","google sheets"]],
+];
+const logoUrl = (host)=> "https://www.google.com/s2/favicons?sz=64&domain=" + encodeURIComponent(host);
+const bareHost = (h)=> h.replace(/^www\./, "");
+// the site a search is about ("google docs" → docs.google.com), or null
+function siteFor(text){
+  const t = text.trim().toLowerCase(); if(!t) return null;
+  if(/^[^\s]+\.[a-z]{2,}(\/\S*)?$/i.test(t)){ try{ return bareHost(new URL("https://"+t.replace(/^https?:\/\//,"")).hostname); }catch(e){ return null; } }
+  let best = null;
+  for(const [host, names] of SITES) for(const n of names){
+    if((t===n || t.startsWith(n+" ")) && (!best || n.length > best.n.length)) best = {host, n};
+  }
+  return best && best.host;
+}
+// what you visit, counted once from your history (only when you start typing)
+let visitHosts = null;
+function loadVisitHosts(){
+  if(visitHosts || !(hasChrome && chrome.history && chrome.history.search)) return;
+  visitHosts = [];
+  chrome.history.search({text:"", startTime:Date.now()-90*864e5, maxResults:5000}, items=>{
+    const n = new Map();
+    for(const it of items||[]){ try{ const u = new URL(it.url); if(!/^https?:$/.test(u.protocol) || SEARCH_HOSTS.test(u.hostname) && u.pathname.startsWith("/search")) continue;
+      const h = bareHost(u.hostname); n.set(h, (n.get(h)||0) + (it.visitCount||1)); }catch(e){} }
+    visitHosts = [...n.entries()].filter(([,c])=>c >= 3).sort((x,y)=>y[1]-x[1]).map(([h])=>h);
+  });
+}
+let typed = "", lastInputType = "", googleLast = [];
+// the best way to finish what's typed: {text, host?}
+function bestCompletion(t, extra=[]){
+  const l = t.toLowerCase(); if(!l.trim()) return null;
+  if(!/\s/.test(l)){
+    const h = (visitHosts||[]).find(h=>h.startsWith(l)) || SITES.map(s=>s[0]).find(h=>h.startsWith(l));
+    if(h && h!==l) return {text:h, host:h};
+  }
+  for(const [host, names] of SITES) for(const n of names) if(n.startsWith(l) && n!==l) return {text:n, host};
+  const words = [...(state.searchHist||[]), ...extra];
+  const w = words.find(s=>s.toLowerCase().startsWith(l) && s.length > l.length);
+  return w ? {text:w, host:siteFor(w)} : null;
+}
+// Logos are shown in one color that matches your text (white in dark mode, black in light mode). Each logo is
+// turned into a one-color shape once: icons on a solid tile (like YouTube's) become the tile with the symbol cut out.
+const monoLogos = new Map();
+let logoStore = null;
+function monoLogo(host){
+  if(monoLogos.has(host)) return monoLogos.get(host);
+  if(!logoStore){ try{ logoStore = JSON.parse(localStorage.getItem("lockin-logos")||"{}"); }catch(e){ logoStore = {}; } }
+  if(logoStore[host]){ const p = Promise.resolve(logoStore[host]); monoLogos.set(host, p); return p; }
+  const p = new Promise(res=>{
+    const img = new Image(); img.crossOrigin = "anonymous";
+    img.onload = ()=>{ try{
+      const S = 32, c = document.createElement("canvas"); c.width = c.height = S;
+      const x = c.getContext("2d"); x.drawImage(img, 0, 0, S, S);
+      const d = x.getImageData(0, 0, S, S), px = d.data;
+      let solid = 0; for(let i=3; i<px.length; i+=4) if(px[i] > 200) solid++;
+      let bg = null;
+      if(solid > S*S*.6){                                   // a tile: find its color along a ring just inside the edge
+        let n = 0, rr = 0, gg = 0, bb = 0;
+        for(let k=4; k<S-4; k++) for(const [u,v] of [[k,4],[k,S-5],[4,k],[S-5,k]]){ const i = (v*S+u)*4; if(px[i+3] > 200){ rr += px[i]; gg += px[i+1]; bb += px[i+2]; n++; } }
+        if(n) bg = [rr/n, gg/n, bb/n];
+      }
+      let ink = 0;
+      for(let i=0; i<px.length; i+=4){
+        let k = 1;
+        if(bg){ const dist = Math.hypot(px[i]-bg[0], px[i+1]-bg[1], px[i+2]-bg[2]) / 441; k = 1 - Math.min(1, Math.max(0, (dist-.12)/.3)); }   // solid tile, symbol cut out
+        const a = px[i+3] * k; px[i] = px[i+1] = px[i+2] = 255; px[i+3] = a; ink += a;
+      }
+      if(ink < 255*S*S*.03) return res(null);               // nothing left to show
+      x.putImageData(d, 0, 0);
+      const url = c.toDataURL("image/png");
+      try{ const keys = Object.keys(logoStore); if(keys.length > 80) delete logoStore[keys[0]]; logoStore[host] = url; localStorage.setItem("lockin-logos", JSON.stringify(logoStore)); }catch(e){}
+      res(url);
+    }catch(e){ res(null); } };
+    img.onerror = ()=>res(null);
+    img.src = logoUrl(host);
+  });
+  monoLogos.set(host, p); return p;
+}
+// fill every logo spot for a site (the search bar and the list)
+function paintLogo(el, host){
+  el.dataset.host = host;
+  el.style.backgroundImage = `url("${logoUrl(host)}")`; el.classList.add("sil"); el.classList.remove("mono");   // until the cut-out is ready
+  monoLogo(host).then(url=>{ if(!url || el.dataset.host!==host) return;
+    el.style.backgroundImage = ""; el.style.setProperty("--m", `url("${url}")`); el.classList.remove("sil"); el.classList.add("mono"); });
+}
+function refreshLogos(){ document.querySelectorAll(".fav[data-host], #searchLogo.on").forEach(el=>{ if(el.dataset.host) paintLogo(el, el.dataset.host); }); }
+function setSearchLogo(host){
+  const el = $("searchLogo"); if(!el) return;
+  if(!host){ el.classList.remove("on"); return; }
+  if(el.dataset.host!==host) paintLogo(el, host);
+  el.classList.add("on");
+}
+// put the rest of the word in the box, selected, so typing replaces it and Backspace drops it
+function inlineComplete(extra=[]){
+  const s = $("search");
+  if(document.activeElement!==s || /^delete/.test(lastInputType)){ setSearchLogo(null); return; }
+  if(s.selectionStart!==s.value.length || s.value!==typed){ return; }
+  const c = bestCompletion(typed, extra);
+  if(!c){ setSearchLogo(siteFor(typed)); return; }
+  s.value = typed + c.text.slice(typed.length);
+  s.setSelectionRange(typed.length, s.value.length, "forward");
+  setSearchLogo(c.host);
+}
+const hasCompletion = ()=>{ const s = $("search"); return s.selectionStart < s.selectionEnd && s.selectionEnd===s.value.length && s.value.length > typed.length; };
+function acceptCompletion(){ const s = $("search"); s.setSelectionRange(s.value.length, s.value.length); typed = s.value; setSearchLogo(siteFor(typed)); showSuggestions(typed); }
+
 let suggestCtl = null;
 async function googleSuggest(q){
   if(!q.trim() || state.googleSuggest === false) return [];
@@ -1158,19 +1477,27 @@ async function showSuggestions(q, {google=true}={}){
   let list = past.slice(0, keepPast);
   if(google && t){
     const g = await googleSuggest(q); if(id !== histReq) return;
+    googleLast = g; if(q===typed && !hasCompletion()) inlineComplete(g);
     for(const s of g){ if(list.length >= HIST_SHOW) break; if(s.toLowerCase()!==t && !list.some(p=>p.text.toLowerCase()===s.toLowerCase())) list.push({text:s, kind:"suggest"}); }
   }
   for(const p of past){ if(list.length >= HIST_SHOW) break; if(!list.includes(p)) list.push(p); }
+  // a site you probably mean goes first, with its logo
+  const c = t && bestCompletion(q.trim());
+  const site = (c && c.host && c.text===c.host) ? c.host : (t && /^[^\s]+\.[a-z]{2,}/i.test(t) ? siteFor(t) : null);
+  if(site && !list.some(x=>x.text.toLowerCase()===site)) list = [{text:site, kind:"site"}, ...list].slice(0, HIST_SHOW);
   renderHist(list);
 }
 function renderHist(list){
   list = list.map(x=> typeof x==="string" ? {text:x, kind:"past"} : x);
   histItems = list.map(x=>x.text); histSel = -1;
-  const box = $("searchHist"), q = $("search").value.trim();
+  const box = $("searchHist"), q = typed.trim();
   if(!list.length){ closeHist(); return; }
   const mark = (h)=>{ if(!q) return esc(h); const i = h.toLowerCase().indexOf(q.toLowerCase());
     return i<0 ? esc(h) : esc(h.slice(0,i)) + "<b>"+esc(h.slice(i,i+q.length))+"</b>" + esc(h.slice(i+q.length)); };
-  box.innerHTML = list.map((x,i)=>`<li role="option" data-i="${i}" class="${x.kind}"><span class="ic">${x.kind==="suggest"?"⌕":"↺"}</span><span class="t">${mark(x.text)}</span>${x.kind==="past" && (state.searchHist||[]).includes(x.text) ? `<button class="x" tabindex="-1" title="Remove from history">✕</button>` : ""}</li>`).join("");
+  const icon = (x)=>{ const h = x.kind==="site" ? x.text : siteFor(x.text);
+    return h ? `<span class="fav" data-host="${esc(h)}"></span>` : (x.kind==="suggest" ? "⌕" : "↺"); };
+  box.innerHTML = list.map((x,i)=>`<li role="option" data-i="${i}" class="${x.kind}"><span class="ic">${icon(x)}</span><span class="t">${mark(x.text)}</span>${x.kind==="past" && (state.searchHist||[]).includes(x.text) ? `<button class="x" tabindex="-1" title="Remove from history">✕</button>` : ""}</li>`).join("");
+  box.querySelectorAll(".fav[data-host]").forEach(el=>paintLogo(el, el.dataset.host));
   box.classList.remove("hidden"); $("search").setAttribute("aria-expanded","true");
 }
 function closeHist(){ $("searchHist").classList.add("hidden"); $("search").setAttribute("aria-expanded","false"); histSel = -1; }
@@ -1184,6 +1511,8 @@ async function runSearch(q){
   q = q.trim(); if(!q) return;
   closeHist();
   await rememberSearch(q);
+  const named = SITES.find(([, names])=>names.includes(q.toLowerCase()));          // "gmail" → mail.google.com
+  if(named){ location.href = "https://" + named[0]; return; }
   const looksUrl = /^https?:\/\//i.test(q) || /^[^\s]+\.[a-z]{2,}(\/\S*)?$/i.test(q) || /^localhost(:\d+)?/.test(q);
   if(looksUrl){ location.href = /^https?:\/\//i.test(q) ? q : "https://"+q; return; }
   try{
@@ -1197,13 +1526,18 @@ $("searchForm").addEventListener("submit", e=>{
   runSearch(histSel >= 0 ? histItems[histSel] : $("search").value);
 });
 let suggestTimer = null;
-$("search").addEventListener("input", ()=>{
-  const q = $("search").value;
-  if(!q.trim()){ histReq++; closeHist(); return; }
-  clearTimeout(suggestTimer); suggestTimer = setTimeout(()=>showSuggestions(q), 90);
+$("search").addEventListener("input", e=>{
+  loadVisitHosts();
+  typed = $("search").value; lastInputType = e.inputType || "";
+  if(!typed.trim()){ histReq++; closeHist(); setSearchLogo(null); return; }
+  inlineComplete(googleLast.filter(g=>g.toLowerCase().startsWith(typed.toLowerCase())));
+  clearTimeout(suggestTimer); suggestTimer = setTimeout(()=>showSuggestions(typed), 90);
 });
 $("search").addEventListener("keydown", e=>{
   const open = !$("searchHist").classList.contains("hidden");
+  // Tab, → or End keeps the finished word; Esc drops it first
+  if((e.key==="Tab" || e.key==="ArrowRight" || e.key==="End") && histSel < 0 && hasCompletion()){ e.preventDefault(); acceptCompletion(); return; }
+  if(e.key==="Escape" && hasCompletion()){ e.preventDefault(); e.stopPropagation(); $("search").value = typed; setSearchLogo(siteFor(typed)); return; }
   if(e.key==="ArrowDown"){ e.preventDefault(); if(!open) showSuggestions($("search").value, {google:false}); else moveHist(1); }
   else if(e.key==="ArrowUp" && open){ e.preventDefault(); moveHist(-1); }
   else if(e.key==="Escape" && open){ e.preventDefault(); e.stopPropagation(); closeHist(); }
@@ -1220,6 +1554,7 @@ $("searchHist").addEventListener("mousedown", async e=>{
   runSearch(h);
 });
 $("search").addEventListener("blur", ()=> setTimeout(closeHist, 120));
+$("search").addEventListener("focus", loadVisitHosts, {once:true});
 $("search").addEventListener("mousedown", ()=>{                       // click into an empty bar → your recent searches
   if(!$("search").value.trim() && $("searchHist").classList.contains("hidden")) setTimeout(()=>showSuggestions("", {google:false}), 0);
 });
@@ -1238,7 +1573,7 @@ document.addEventListener("paste", e=>{
   const text = (e.clipboardData || window.clipboardData).getData("text");
   if(!text) return;
   e.preventDefault();
-  const s = $("search"); s.focus(); s.value += text;
+  const s = $("search"); s.focus(); s.value += text; typed = s.value; setSearchLogo(siteFor(typed));
 });
 
 // ===== Self-update: when newer files are copied into this folder, reload the extension automatically =====
@@ -1371,14 +1706,18 @@ function applyBg(){
   try{ $("verLabel").textContent = "Lock In v" + chrome.runtime.getManifest().version; }catch(e){}
   const hasArt = document.querySelectorAll(".art img").length > 0;
   $("bgNote").textContent = state.bg==="art" && !hasArt ? "No art images added yet — see art/README.md"
-                          : state.bg==="custom" && !state.wall ? "Choose a picture below" : "";
+                          : state.bg==="custom" && !state.wall ? "Make one with Claude or choose a picture below" : "";
   $("wallOpts").style.display = state.bg==="custom" ? "" : "none";
   $("wallThumb").src = state.wall || "";
   $("wallRemove").style.display = state.wall ? "" : "none";
   $("wallDim").value = state.wallDim??35; $("wallDimV").textContent = (state.wallDim??35)+"%";
   document.querySelectorAll("#bwSeg [data-bw]").forEach(b=>b.classList.toggle("on", (b.dataset.bw==="on") === !!state.wallBw));
 }
-async function setBg(v){ state.bg = v; await save("bg"); applyBg(); if(v==="custom" && !state.wall) $("wallFile").click(); }
+async function setBg(v){
+  state.bg = v; await save("bg"); applyBg();
+  // No picture yet: open the guide with the "make your own background" prompt
+  if(v==="custom" && !state.wall) window.open("https://luxry-xy.github.io/Lock-In/guide.html#background", "_blank", "noopener");
+}
 $("bgSeg").addEventListener("click", e=>{ const b = e.target.closest("[data-bg]"); if(b) setBg(b.dataset.bg); });
 // Your own picture: shrunk to screen size and kept only in this browser
 function loadWallpaper(file){
@@ -1410,12 +1749,6 @@ $("wallDim").oninput = e=>{ state.wallDim = +e.target.value; applyBg(); };
 $("wallDim").onchange = e=>{ state.wallDim = +e.target.value; save("wallDim"); };
 $("bwSeg").addEventListener("click", async e=>{ const b = e.target.closest("[data-bw]"); if(!b) return; state.wallBw = b.dataset.bw==="on"; await save("wallBw"); applyBg(); });
 let wallSaveT;
-$("aiWall").addEventListener("click", async e=>{
-  const b = e.target.closest("[data-copy]"); if(!b) return;
-  const t = $(b.dataset.copy); t.select();
-  try{ await navigator.clipboard.writeText(t.value); }catch(_){ document.execCommand("copy"); }
-  const old = b.textContent; b.textContent = "Copied ✓"; setTimeout(()=>b.textContent = old, 1600);
-});
 // scroll the mouse wheel over the Darken slider to change them
 for(const id of ["wallDim"]) $(id).addEventListener("wheel", e=>{
   e.preventDefault(); const s = $(id), step = +s.step || 1;
@@ -1424,19 +1757,29 @@ for(const id of ["wallDim"]) $(id).addEventListener("wheel", e=>{
 }, {passive:false});
 
 // ===== Colors =====
+// Light or dark: each has its own colors, so changing one never messes up the other
+const curMode = ()=> state.mode==="light" || (state.mode==="auto" && prefersLight()) ? "light" : "dark";
+const themeKey = ()=> curMode()==="light" ? "themeLight" : "theme";
 function applyTheme(){
-  setThemeVars(state.theme);
-  const t = {...THEME_DEFAULTS, ...(state.theme||{})};
+  const mode = curMode(), custom = state[themeKey()] || {};
+  setThemeVars(custom, mode);
+  const t = {...(mode==="light" ? THEME_LIGHT : THEME_DEFAULTS), ...custom};
   document.querySelectorAll("#themeGrid [data-t]").forEach(i=>{ i.value = t[i.dataset.t]; });
-  try{ localStorage.setItem("lockin-theme", JSON.stringify(state.theme||{})); }catch(e){}
+  document.querySelectorAll("#modeSeg [data-mode]").forEach(b=>b.classList.toggle("on", b.dataset.mode===(state.mode||"dark")));
+  try{ localStorage.setItem("lockin-theme", JSON.stringify({...t, _mode:mode})); }catch(e){}   // so new tabs start in the right colors
+  if(typeof refreshLogos==="function") refreshLogos();
+  if(typeof applyAccent==="function" && state.accent) applyAccent();       // a pale accent gets deeper in light mode
+
 }
 let themeSaveT;
 $("themeGrid").addEventListener("input", e=>{
   const k = e.target.dataset.t; if(!k) return;
-  state.theme = {...(state.theme||{}), [k]: e.target.value}; applyTheme();
-  clearTimeout(themeSaveT); themeSaveT = setTimeout(()=>save("theme"), 300);
+  const key = themeKey(); state[key] = {...(state[key]||{}), [k]: e.target.value}; applyTheme();
+  clearTimeout(themeSaveT); themeSaveT = setTimeout(()=>save(key), 300);
 });
-$("resetTheme").onclick = async ()=>{ state.theme = {}; await save("theme"); applyTheme(); };
+$("resetTheme").onclick = async ()=>{ const key = themeKey(); state[key] = {}; await save(key); applyTheme(); };
+$("modeSeg").addEventListener("click", async e=>{ const b = e.target.closest("[data-mode]"); if(!b) return; state.mode = b.dataset.mode; await save("mode"); applyTheme(); });
+if(window.matchMedia) matchMedia("(prefers-color-scheme: light)").addEventListener("change", ()=>{ if(state.mode==="auto") applyTheme(); });
 
 // ===== Got home at (settings) =====
 function applyHomeSettings(){
@@ -1504,13 +1847,14 @@ $("suggestSeg").addEventListener("click", async e=>{
 });
 function updateHistCount(){ const n = (state.searchHist||[]).length; $("histCount").textContent = n ? `${n} saved` : "Empty"; }
 $("clearHist").onclick = async ()=>{ state.searchHist = []; await save("searchHist"); updateHistCount(); closeHist(); };
-function openSettings(section){ if(typeof SettingsUI!=="undefined") SettingsUI.build(); applyHoleTheme(); applyShortcutNote(); updateHistCount(); applySuggestToggle(); applyBg(); applyTheme(); applyBlockSettings(); applyHomeSettings(); renderClassRows(); renderCatRows(); $("todoUrl").value = state.todoUrl; $("tasksUrl").value = state.tasksUrl; $("icalUrls").value = state.icalUrls.join("\n"); $("settingsMsg").textContent=""; $("settings").classList.remove("hidden");
+function openSettings(section){ if(typeof SettingsUI==="undefined"){ loadExtras().then(()=>openSettings(section)); return; } SettingsUI.build(); applyHoleTheme(); applyShortcutNote(); updateHistCount(); applySuggestToggle(); applyBg(); applyTheme(); applyBlockSettings(); applyHomeSettings(); renderClassRows(); renderCatRows(); $("todoUrl").value = state.todoUrl; $("tasksUrl").value = state.tasksUrl; $("icalUrls").value = state.icalUrls.join("\n"); $("settingsMsg").textContent=""; $("settings").classList.remove("hidden");
   if(typeof section==="string" && $(section)){                     // jump straight to one setting
     const el = $(section); if(typeof SettingsUI!=="undefined") SettingsUI.reveal(el);
     requestAnimationFrame(()=>{ (el.closest(".set-card") || el).scrollIntoView({block:"start"}); if(el.matches("input,textarea")) el.focus({preventScroll:true}); }); } }
 $("settingsBtn").onclick = ()=>openSettings();
 $("closeSettings").onclick = $("closeSettingsX").onclick = ()=>$("settings").classList.add("hidden");
 $("copyScript").onclick = async ()=>{
+  await loadExtras();
   try{ await navigator.clipboard.writeText(GTASKS_SCRIPT); $("copyScript").textContent = "Copied ✓"; }
   catch(e){ $("copyScript").textContent = "Copy failed — it's in google-tasks-script.gs"; }
 };
@@ -1696,6 +2040,18 @@ async function syncAll(){
   try{ await Promise.allSettled([syncTodo(false), syncTasks(false), syncCalendar(false), syncDueItems()]); }
   finally{ if(hasChrome) store.set("syncLease", {tab:TAB_ID, until:0}); }
 }
+
+// ===== Extras that aren't needed to start typing: loaded once the page is idle (or the moment you need one) =====
+// the black hole, your own scene, the tour, the Settings pictures and layout, and the Google script you can copy
+let extrasP = null;
+function loadExtras(){
+  if(extrasP) return extrasP;
+  extrasP = Promise.all(["orbit.js","scene.js","settings-art.js","settings-ui.js","guide.js","gtasks-script.js"].map(src=>new Promise(res=>{
+    const s = document.createElement("script"); s.src = src; s.async = false; s.onload = s.onerror = res; document.head.appendChild(s);
+  }))).then(()=>{ applyHoleTheme(); });
+  return extrasP;
+}
+
 
 // ===== Quick add (⌘B / Ctrl+B anywhere): tasks typed on other pages wait in a queue until Lock In picks them up =====
 let capBusy = false;
@@ -1909,7 +2265,6 @@ $("tourNext").onclick = async ()=>{ tourReadRows();
   tour.step++; renderTour(); };
 $("tourBack").onclick = ()=>{ tourReadRows(); tour.step = Math.max(0, tour.step-1); renderTour(); };
 $("tourSkip").onclick = ()=> finishTour(TOUR_STEPS[tour.step]==="done");   // on the last step this is "Start adding instead"
-$("guideBtn").onclick = ()=>{ $("settings").classList.add("hidden"); if(typeof Guide!=="undefined") setTimeout(()=>Guide.start(), 150); };
 
 function renderAll(){ renderNow(); renderSchedule(); renderTasks(); renderSkills(); renderUpcoming(); renderNotes(); renderWeek(); renderFocus(); }
 (async function(){
@@ -1931,7 +2286,7 @@ function renderAll(){ renderNow(); renderSchedule(); renderTasks(); renderSkills
     const f = document.createElement("link"); f.rel = "stylesheet";
     f.href = "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&display=swap";
     document.head.appendChild(f);
-    checkForUpdate(); syncAll(); processCaptures();
+    loadExtras(); checkForUpdate(); syncAll(); processCaptures();
   };
   (window.requestIdleCallback || ((fn)=>setTimeout(fn, 800)))(late, {timeout:1500});
   window.addEventListener("scroll", late, {once:true, passive:true});

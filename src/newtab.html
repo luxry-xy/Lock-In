@@ -21,6 +21,7 @@
   </div>
   <div id="clock" class="clock" role="timer"></div>
   <form id="searchForm" class="search">
+    <span id="searchLogo" class="search-logo" aria-hidden="true"></span>
     <input id="search" placeholder="Search or type a URL" autocomplete="off" spellcheck="false" autofocus
            role="combobox" aria-autocomplete="list" aria-controls="searchHist" aria-expanded="false">
     <ul id="searchHist" class="hist hidden" role="listbox"></ul>
@@ -144,14 +145,7 @@
       <div id="calDay" class="cal-day"></div>
     </div>
     <div id="calStatus" class="muted small"></div>
-    <h3>Add something due</h3>
-    <form id="gcalForm">
-      <input id="gcalText" placeholder="e.g. History essay due" autocomplete="off">
-      <input id="gcalDate" type="date" title="Due date">
-      <input id="gcalTime" type="time" title="Due time (optional)">
-      <button class="primary">Add</button>
-    </form>
-    <div id="gtAddMsg" class="muted small">Goes straight onto your calendar here. ✓ clears it once it's done.</div>
+    <button id="makeTaskBtn" class="make-task" type="button"><span class="mt-plus">+</span> Make a task</button>
   </section>
 </main>
 </div>
@@ -259,16 +253,74 @@
 
     <div class="row-c" style="margin-top:6px"><button id="guideBtn" class="primary mini">Show me around</button><button id="rerunTour" class="ghost mini">Run the setup tour again</button></div>
 
+    <h3>Light or dark</h3>
+    <div class="row-c seg wrap" id="modeSeg">
+      <button class="ghost mini" data-mode="dark">Dark</button>
+      <button class="ghost mini" data-mode="light">Light</button>
+      <button class="ghost mini" data-mode="auto">Match my computer</button></div>
     <h3>Colors</h3>
     <div class="small muted">Accent</div>
     <div class="row-c wrap"><div id="swatches" class="swatches"></div>
       <label class="small muted row-c">Custom <input type="color" id="customColor"></label></div>
+    <div class="space-pick" id="spacePick">
+      <button class="space-tile" data-space="blackhole" type="button"><svg viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" fill="#0c0a1c"/><circle cx="20" cy="18" r=".9" fill="#d9ccff"/><circle cx="140" cy="24" r=".8" fill="#d9ccff"/><circle cx="130" cy="84" r=".9" fill="#d9ccff"/><circle cx="28" cy="80" r=".7" fill="#d9ccff"/>
+<g transform="rotate(-14 80 52)"><ellipse cx="80" cy="52" rx="58" ry="13" fill="none" stroke="#7a37a8" stroke-width="9" opacity=".7"/><ellipse cx="80" cy="52" rx="48" ry="10" fill="none" stroke="#e070d0" stroke-width="6"/><ellipse cx="80" cy="52" rx="38" ry="8" fill="none" stroke="#ffd2f2" stroke-width="4"/></g>
+<circle cx="80" cy="50" r="17" fill="#000" stroke="#fff6fd" stroke-width="1.5"/>
+<g transform="rotate(-14 80 52)"><path d="M22 52 A58 13 0 0 0 138 52" fill="none" stroke="#7a37a8" stroke-width="9" opacity=".7"/><path d="M32 52 A48 10 0 0 0 128 52" fill="none" stroke="#e070d0" stroke-width="6"/><path d="M42 52 A38 8 0 0 0 118 52" fill="none" stroke="#ffd2f2" stroke-width="4"/></g></svg><b>Black hole</b><span>Pulls everything in. Click it for a quasar burst.</span></button>
+      <button class="space-tile" data-space="neutron" type="button"><svg viewBox="0 0 160 100" aria-hidden="true"><defs><radialGradient id="spNs"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#dff0ff"/><stop offset="1" stop-color="#7fb8ff"/></radialGradient><radialGradient id="spNh"><stop offset="0" stop-color="#9fd0ff" stop-opacity=".7"/><stop offset="1" stop-color="#9fd0ff" stop-opacity="0"/></radialGradient></defs>
+<rect width="160" height="100" fill="#071330"/><circle cx="22" cy="20" r=".9" fill="#cfe0ff"/><circle cx="138" cy="26" r=".8" fill="#cfe0ff"/><circle cx="126" cy="86" r=".9" fill="#cfe0ff"/><circle cx="30" cy="80" r=".7" fill="#cfe0ff"/>
+<path d="M66 -4 L94 104" stroke="#e6f2ff" stroke-width="5" opacity=".55" stroke-linecap="round"/><ellipse cx="72" cy="50" rx="8" ry="10.5" fill="none" stroke="#8fdcff" stroke-width="1.3" opacity="0.85" transform="rotate(-15 80 50)"/><ellipse cx="64" cy="50" rx="16" ry="21.0" fill="none" stroke="#8fdcff" stroke-width="1.3" opacity="0.7" transform="rotate(-15 80 50)"/><ellipse cx="56" cy="50" rx="24" ry="31.5" fill="none" stroke="#8fdcff" stroke-width="1.3" opacity="0.55" transform="rotate(-15 80 50)"/><ellipse cx="88" cy="50" rx="8" ry="10.5" fill="none" stroke="#8fdcff" stroke-width="1.3" opacity="0.85" transform="rotate(-15 80 50)"/><ellipse cx="96" cy="50" rx="16" ry="21.0" fill="none" stroke="#8fdcff" stroke-width="1.3" opacity="0.7" transform="rotate(-15 80 50)"/><ellipse cx="104" cy="50" rx="24" ry="31.5" fill="none" stroke="#8fdcff" stroke-width="1.3" opacity="0.55" transform="rotate(-15 80 50)"/>
+<circle cx="80" cy="50" r="24" fill="url(#spNh)"/><circle cx="80" cy="50" r="12" fill="url(#spNs)"/></svg><b>Neutron star</b><span>A tiny, super-dense star. Click it for an X-ray burst.</span></button>
+    </div>
+    <div class="ns-tiles" id="nsTiles" hidden>
+      <button class="ns-tile" data-ns="pulsar" type="button"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="ngpulsar"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#dff0ff"/><stop offset="1" stop-color="#7fb8ff"/></radialGradient>
+<radialGradient id="nhpulsar"><stop offset="0" stop-color="#9fd0ff" stop-opacity=".7"/><stop offset="1" stop-color="#9fd0ff" stop-opacity="0"/></radialGradient><linearGradient id="nb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe8ff" stop-opacity="0"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#cfe8ff" stop-opacity="0"/></linearGradient></defs>
+<rect width="100" height="100" fill="#071330"/><circle cx="18" cy="20" r=".9" fill="#cfe0ff"/><circle cx="82" cy="30" r=".8" fill="#cfe0ff"/><circle cx="74" cy="82" r=".9" fill="#cfe0ff"/><circle cx="22" cy="76" r=".7" fill="#cfe0ff"/>
+<path d="M38 8 L62 92" stroke="url(#nb)" stroke-width="5" stroke-linecap="round" opacity=".85"/><circle cx="50" cy="50" r="22" fill="url(#nhpulsar)"/><circle cx="50" cy="50" r="11" fill="url(#ngpulsar)"/></svg><b>Pulsar</b><span>Beams sweep around like a lighthouse</span></button>
+      <button class="ns-tile" data-ns="magnetar" type="button"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="ngmagnetar"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#dff0ff"/><stop offset="1" stop-color="#7fb8ff"/></radialGradient>
+<radialGradient id="nhmagnetar"><stop offset="0" stop-color="#9fd0ff" stop-opacity=".7"/><stop offset="1" stop-color="#9fd0ff" stop-opacity="0"/></radialGradient><linearGradient id="nb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe8ff" stop-opacity="0"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#cfe8ff" stop-opacity="0"/></linearGradient></defs>
+<rect width="100" height="100" fill="#071330"/><circle cx="18" cy="20" r=".9" fill="#cfe0ff"/><circle cx="82" cy="30" r=".8" fill="#cfe0ff"/><circle cx="74" cy="82" r=".9" fill="#cfe0ff"/><circle cx="22" cy="76" r=".7" fill="#cfe0ff"/>
+<ellipse cx="43" cy="50" rx="7" ry="9.5" fill="none" stroke="#8fdcff" stroke-width="1.3" opacity="0.85" transform="rotate(-18 50 50)"/><ellipse cx="36" cy="50" rx="14" ry="19.0" fill="none" stroke="#8fdcff" stroke-width="1.3" opacity="0.7" transform="rotate(-18 50 50)"/><ellipse cx="29" cy="50" rx="21" ry="28.5" fill="none" stroke="#8fdcff" stroke-width="1.3" opacity="0.55" transform="rotate(-18 50 50)"/><ellipse cx="57" cy="50" rx="7" ry="9.5" fill="none" stroke="#8fdcff" stroke-width="1.3" opacity="0.85" transform="rotate(-18 50 50)"/><ellipse cx="64" cy="50" rx="14" ry="19.0" fill="none" stroke="#8fdcff" stroke-width="1.3" opacity="0.7" transform="rotate(-18 50 50)"/><ellipse cx="71" cy="50" rx="21" ry="28.5" fill="none" stroke="#8fdcff" stroke-width="1.3" opacity="0.55" transform="rotate(-18 50 50)"/><circle cx="50" cy="50" r="22" fill="url(#nhmagnetar)"/><circle cx="50" cy="50" r="11" fill="url(#ngmagnetar)"/></svg><b>Magnetar</b><span>Huge magnetic field loops</span></button>
+      <button class="ns-tile" data-ns="both" type="button"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="ngboth"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#dff0ff"/><stop offset="1" stop-color="#7fb8ff"/></radialGradient>
+<radialGradient id="nhboth"><stop offset="0" stop-color="#9fd0ff" stop-opacity=".7"/><stop offset="1" stop-color="#9fd0ff" stop-opacity="0"/></radialGradient><linearGradient id="nb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe8ff" stop-opacity="0"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#cfe8ff" stop-opacity="0"/></linearGradient></defs>
+<rect width="100" height="100" fill="#071330"/><circle cx="18" cy="20" r=".9" fill="#cfe0ff"/><circle cx="82" cy="30" r=".8" fill="#cfe0ff"/><circle cx="74" cy="82" r=".9" fill="#cfe0ff"/><circle cx="22" cy="76" r=".7" fill="#cfe0ff"/>
+<path d="M38 8 L62 92" stroke="url(#nb)" stroke-width="5" stroke-linecap="round" opacity=".85"/><ellipse cx="43" cy="50" rx="7" ry="9.5" fill="none" stroke="#8fdcff" stroke-width="1.3" opacity="0.85" transform="rotate(-18 50 50)"/><ellipse cx="36" cy="50" rx="14" ry="19.0" fill="none" stroke="#8fdcff" stroke-width="1.3" opacity="0.7" transform="rotate(-18 50 50)"/><ellipse cx="29" cy="50" rx="21" ry="28.5" fill="none" stroke="#8fdcff" stroke-width="1.3" opacity="0.55" transform="rotate(-18 50 50)"/><ellipse cx="57" cy="50" rx="7" ry="9.5" fill="none" stroke="#8fdcff" stroke-width="1.3" opacity="0.85" transform="rotate(-18 50 50)"/><ellipse cx="64" cy="50" rx="14" ry="19.0" fill="none" stroke="#8fdcff" stroke-width="1.3" opacity="0.7" transform="rotate(-18 50 50)"/><ellipse cx="71" cy="50" rx="21" ry="28.5" fill="none" stroke="#8fdcff" stroke-width="1.3" opacity="0.55" transform="rotate(-18 50 50)"/><circle cx="50" cy="50" r="22" fill="url(#nhboth)"/><circle cx="50" cy="50" r="11" fill="url(#ngboth)"/></svg><b>Pulsar-Magnetar</b><span>Beams and loops, turning together</span></button>
+    </div>
     <div class="row-c seg wrap" id="holeSeg" style="margin-top:10px"><span class="small muted">Black hole</span>
       <button class="ghost mini" data-hole="original">Original colors</button>
       <button class="ghost mini" data-hole="theme">Match my theme</button>
       <button class="ghost mini" data-hole="custom">My own scene</button>
       <button class="ghost mini" data-hole="off">Off</button></div>
     <div id="sceneOpts" class="scene-opts">
+      <div class="scene-simple">
+        <svg class="scene-ref" viewBox="0 0 320 150" aria-hidden="true">
+  <rect x="0" y="0" width="320" height="150" rx="12" fill="var(--bg)"/>
+  <g transform="translate(14 16)">
+    <rect width="72" height="96" rx="9" fill="var(--card)" stroke="var(--line)"/>
+    <path d="M18 34 l7 -10 h22 l7 10 z" fill="var(--accent)" opacity=".85"/><rect x="14" y="34" width="44" height="40" rx="4" fill="var(--accent)" opacity=".25" stroke="var(--accent)"/>
+    <text x="36" y="58" text-anchor="middle" font-size="9" font-weight="700" fill="var(--text)">SVG</text>
+    <text x="36" y="88" text-anchor="middle" font-size="9" fill="var(--muted)">scene.svg</text>
+  </g>
+  <path d="M96 64 H130" stroke="var(--muted)" stroke-width="2.4" stroke-linecap="round" fill="none"/><path d="M124 57 l7 7 -7 7" stroke="var(--muted)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <g transform="translate(144 12)">
+    <rect width="162" height="126" rx="10" fill="var(--card)" stroke="var(--accent)" stroke-width="1.5"/>
+    <rect x="12" y="12" width="60" height="6" rx="3" fill="var(--line)"/><rect x="12" y="24" width="96" height="5" rx="2.5" fill="var(--line)" opacity=".6"/>
+    <clipPath id="srClip"><rect x="10" y="38" width="142" height="78" rx="7"/></clipPath>
+    <g clip-path="url(#srClip)">
+      <rect x="10" y="38" width="142" height="78" fill="#14213d"/>
+      <circle cx="118" cy="56" r="9" fill="#ffe8a3"><animate attributeName="cy" values="56;52;56" dur="6s" repeatCount="indefinite"/></circle>
+      <circle cx="40" cy="50" r="1.2" fill="#fff"><animate attributeName="opacity" values="1;.2;1" dur="3s" repeatCount="indefinite"/></circle>
+      <circle cx="70" cy="46" r="1" fill="#fff"><animate attributeName="opacity" values=".3;1;.3" dur="4s" repeatCount="indefinite"/></circle>
+      <circle cx="95" cy="62" r="1" fill="#fff"/>
+      <path d="M10 116 L48 78 L72 98 L100 70 L152 116 Z" fill="#2b3f68"/><path d="M10 116 L36 98 L60 110 L92 92 L152 116 Z" fill="#1d2c4c"/>
+    </g>
+    <text x="81" y="31" text-anchor="end" font-size="0"> </text>
+  </g>
+</svg>
+        <div class="small muted">Make a scene with Claude (the free plan works). The steps and the prompt are on the <a href="https://luxry-xy.github.io/Lock-In/guide.html#scene" target="_blank" rel="noopener">guide page ↗</a>. Then pick the file here.</div>
+        <div class="row-c wrap"><button id="scenePickNew" class="primary mini" type="button">Choose file…</button><button id="sceneRemoveNew" class="ghost mini" type="button">Remove my scene</button></div>
+      </div>
+      <div hidden>
       <div class="small"><b>Make your own scene with Claude</b> <span class="muted">(the free plan works)</span></div>
       <ol class="small steps">
         <li>Type what you want to see and pick a style. The prompt below updates as you type.</li>
@@ -287,6 +339,7 @@
         <label class="small row-c"><input type="checkbox" id="sceneTintOn"> Tint my scene to match my theme</label>
         <button id="sceneMatch" class="ghost mini" title="Finds the main color in your scene and makes it your accent">Match my theme to my scene</button></div>
       <div class="small muted">Works with SVG (animated or still), GIF, animated WebP, PNG, JPG, or MP4/WebM video, up to 50 MB. Your file stays in this browser.</div>
+      </div>
       <div class="small" id="sceneMsg"></div>
       <input type="file" id="sceneFile" accept=".svg,image/svg+xml,image/gif,image/webp,image/png,image/jpeg,video/mp4,video/webm" hidden>
     </div>
@@ -307,8 +360,35 @@
       <span class="small muted" id="bgNote"></span>
     </div>
     <div id="wallOpts" class="wall-opts">
+      <div class="scene-simple">
+        <svg class="scene-ref" viewBox="0 0 320 150" aria-hidden="true">
+  <rect x="0" y="0" width="320" height="150" rx="12" fill="var(--bg)"/>
+  <g transform="translate(14 16)">
+    <rect width="72" height="96" rx="9" fill="var(--card)" stroke="var(--line)"/>
+    <rect x="14" y="26" width="44" height="40" rx="4" fill="var(--accent)" opacity=".25" stroke="var(--accent)"/>
+    <path d="M16 62 l12 -14 9 9 7 -6 12 11 z" fill="var(--accent)" opacity=".85"/><circle cx="48" cy="36" r="4" fill="var(--accent)"/>
+    <text x="36" y="88" text-anchor="middle" font-size="7.5" fill="var(--muted)">background.svg</text>
+  </g>
+  <path d="M96 64 H130" stroke="var(--muted)" stroke-width="2.4" stroke-linecap="round" fill="none"/><path d="M124 57 l7 7 -7 7" stroke="var(--muted)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <g transform="translate(144 12)">
+    <clipPath id="wrClip"><rect width="162" height="126" rx="10"/></clipPath>
+    <g clip-path="url(#wrClip)">
+      <rect width="162" height="126" fill="#16203a"/>
+      <circle cx="132" cy="24" r="10" fill="#ffe8a3"/>
+      <circle cx="22" cy="18" r="1.2" fill="#fff"/><circle cx="60" cy="12" r="1" fill="#fff"/><circle cx="100" cy="30" r="1" fill="#fff"/>
+      <path d="M0 126 L0 92 L30 70 L54 88 L88 60 L120 86 L162 66 L162 126 Z" fill="#2b3f68"/><path d="M0 126 L0 108 L40 96 L80 110 L124 98 L162 106 L162 126 Z" fill="#1d2c4c"/>
+      <text x="81" y="60" text-anchor="middle" font-size="22" font-weight="700" fill="#fff" opacity=".92">3:45</text>
+      <rect x="10" y="78" width="40" height="34" rx="5" fill="var(--card)" opacity=".85"/><rect x="112" y="78" width="40" height="34" rx="5" fill="var(--card)" opacity=".85"/>
+      <rect x="16" y="85" width="24" height="3" rx="1.5" fill="var(--line)"/><rect x="16" y="92" width="18" height="3" rx="1.5" fill="var(--line)"/>
+      <rect x="118" y="85" width="24" height="3" rx="1.5" fill="var(--line)"/><rect x="118" y="92" width="18" height="3" rx="1.5" fill="var(--line)"/>
+    </g>
+    <rect width="162" height="126" rx="10" fill="none" stroke="var(--accent)" stroke-width="1.5"/>
+  </g>
+</svg>
+        <div class="small muted">Have Claude draw a background for you (the free plan works). The steps and the prompt are on the <a href="https://luxry-xy.github.io/Lock-In/guide.html#background" target="_blank" rel="noopener">guide page ↗</a>. Any photo works too.</div>
+      </div>
       <div class="row-c wrap">
-        <button id="wallPick" class="ghost mini">Choose a picture…</button>
+        <button id="wallPick" class="primary mini">Choose a picture…</button>
         <button id="wallRemove" class="ghost mini">Remove picture</button>
         <img id="wallThumb" class="wall-thumb" alt="">
       </div>
@@ -318,55 +398,6 @@
         <button class="ghost mini" data-bw="on">Black &amp; white</button></div>
     </div>
     <input type="file" id="wallFile" accept="image/*,.svg" hidden>
-    <details class="backup" id="aiWall">
-    <summary><b>Make a wallpaper like the Art one with AI</b> <span class="muted">— copy a prompt, paste it into an AI, then use the picture here</span></summary>
-    <p class="small"><b>Claude (the free plan works):</b> Claude draws it as an SVG image.</p>
-    <ol class="small steps">
-      <li>Click <b>Copy prompt</b> and paste it into a new chat at <b>claude.ai</b>.</li>
-      <li>When the wallpaper appears, <b>download</b> it (the download button on the file or artifact). If Claude only shows code, copy all of it into a plain text file and save it as <code>wallpaper.svg</code>.</li>
-      <li>In Lock In, under Background, click <b>My picture → Choose a picture…</b> and pick that file. Set <b>Darken</b> to 0% because the art is already faint.</li>
-      <li>Not quite right? Reply to Claude with what to change, like "make the koi bigger" or "add more petals to the chrysanthemum".</li>
-    </ol>
-    <textarea id="aiPromptClaude" rows="6" readonly>Make me a desktop wallpaper as one SVG file. Follow every rule below exactly and don&#x27;t ask me any questions.
-
-CANVAS
-- The &lt;svg&gt; tag must have width=&quot;2560&quot; height=&quot;1440&quot; viewBox=&quot;0 0 2560 1440&quot;.
-- Fill the whole canvas with a solid #0f1115 rectangle first.
-
-STYLE
-- Minimal, calm Japanese-garden line art. Use only white (#ffffff) on the dark background, nothing else.
-- Draw every subject as a soft white silhouette at 22% opacity, with fine white detail lines at 40% opacity and stroke-width 2 to 3 (scales, fin rays, petal veins).
-- Fade the edge of each subject softly into the background with a gradient or mask. Don&#x27;t add hard outlines.
-- No text, no borders, no frames, no other colors, no busy patterns.
-
-SUBJECTS AND PLACEMENT (pixels on the 2560x1440 canvas)
-1. Koi fish A: centered near x=420, y=330, about 560px long, swimming up and to the right, tilted about -28 degrees. It has a long flowing tail, two pectoral fins and visible scale lines.
-2. Koi fish B: centered near x=2150, y=1120, about 600px long, swimming toward the upper left. Point it the opposite way from koi A so the two fish face each other across the screen.
-3. Chrysanthemum: in the bottom-left corner, about 720px wide, with about a third of it cut off by the left and bottom edges. Draw many thin, layered, curling petals.
-4. Orchid: in the top-right corner, hanging down from the top edge, about 650px tall, partly cut off by the top and right edges. Draw one arching stem with 3 open blooms and 2 buds.
-5. Lily: on the right side below the orchid, near x=2350, y=900, about 520px tall. Draw 6 long, pointed, backward-curving petals with stamens sticking out.
-
-EMPTY CENTER
-- Leave the rectangle from x=700 to x=1860 and y=300 to y=1050 completely empty. A clock and a search bar go there.
-
-OUTPUT
-- Give me the complete SVG as a downloadable file or artifact, in one piece. Don&#x27;t explain it and don&#x27;t leave anything out.</textarea>
-    <div class="row-c" style="margin:6px 0 14px"><button class="ghost mini" data-copy="aiPromptClaude">Copy prompt</button></div>
-    <p class="small"><b>Image AIs (ChatGPT, Gemini, Copilot and others):</b> paste this, download the image it makes, then choose it under <b>My picture</b>.</p>
-    <textarea id="aiPromptOther" rows="6" readonly>Create a 16:9 desktop wallpaper at 2560x1440 pixels.
-
-- Background: solid near-black (#0f1115), filling the whole image.
-- Style: minimal Japanese-garden art in white only. Soft, faint white silhouettes with fine white line detail, low contrast, edges fading softly into the dark. No other colors.
-- Upper left: a koi fish swimming up and to the right, with a long flowing tail.
-- Lower right: a second koi fish swimming toward the upper left, facing the first one across the screen.
-- Bottom-left corner: a large chrysanthemum with many thin layered petals, partly cut off by the edges.
-- Top-right corner: an orchid on an arching stem hanging down from the top, partly cut off by the edges.
-- Right side, below the orchid: a lily with long, pointed, curved petals.
-- The middle of the image (about the center 45%) must stay completely empty and dark. A clock and a search bar go there.
-- No text, no watermark, no border, no frame.</textarea>
-    <div class="row-c" style="margin-top:6px"><button class="ghost mini" data-copy="aiPromptOther">Copy prompt</button></div>
-    </details>
-
     <h3>Quick add</h3>
     <div class="small muted">Press <b id="capKey">⌘B</b> on any website to add a task without leaving the page. <a href="#" id="capChange">Change the shortcut</a></div>
     <div class="small muted" id="capNote"></div>
@@ -444,13 +475,7 @@ OUTPUT
 </div>
 
 <script src="schedule.js" defer></script>
-<script src="gtasks-script.js" defer></script>
 <script src="ical.js" defer></script>
 <script src="app.js" defer></script>
-<script src="orbit.js" defer></script>
-<script src="scene.js" defer></script>
-<script src="guide.js" defer></script>
-<script src="settings-art.js" defer></script>
-<script src="settings-ui.js" defer></script>
 </body>
 </html>

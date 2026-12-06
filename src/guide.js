@@ -20,7 +20,7 @@ const Guide = (()=>{
     {sel:".skills-card", icon:"🎯", title:"Skills to work on", text:"Things you want to get better at. Tick \"Practiced today\" to build a streak."},
     {sel:".focus-card", icon:"📊", title:"Focus stats", text:"How long you actually focused today and this week, your streak, and time per class."},
     {sel:"#calGrid", icon:"🗓", title:"Your calendar", text:"Everything due this month at a glance. Click a day to see it, or add something due right below."},
-    {sel:"#orbitCard", icon:"🕳️", title:"The black hole", text:"Just for fun. You can recolor it, turn it off, or swap in your own animated scene. More on that in a sec."},
+    {sel:"#orbitCard", icon:"🕳️", title:"The black hole", text:"Just for fun. Click it! You can switch it to a neutron star, recolor it, turn it off, or swap in your own animated scene."},
     {sel:"#settingsBtn", icon:"⚙️", title:"Settings", text:"Everything you can change lives in here. Let's take a quick peek inside →"},
     // inside Settings: one stop per tab
     {settings:"look", icon:"🎨", title:"Look", text:"Your accent color, the black hole (or your own scene), text and card colors, and the background. Each card has a little picture of what it changes."},
