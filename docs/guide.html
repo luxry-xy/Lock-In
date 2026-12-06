@@ -242,7 +242,7 @@ details p{color:var(--muted);margin-top:10px;font-size:15px}
   <div class="wrap">
     <div class="section-head"><div class="eyebrow">Step by step</div><h2 style="margin-top:10px">Settings that take more than one click</h2>
       <p>Each guide goes one step at a time, and the buttons are named exactly like they are in Lock In. The links in Lock In's Settings bring you straight here.</p></div>
-    <div class="gtoc reveal"><a href="#todo"><span class="lk-art mini" data-art="todo"></span>To-do calendar</a><a href="#sync"><span class="lk-art mini" data-art="gsync"></span>Google sync</a><a href="#calendars"><span class="lk-art mini" data-art="calendars"></span>Other calendars</a><a href="#quickadd"><span class="lk-art mini" data-art="quickadd"></span>Quick add</a><a href="#blocksite"><span class="lk-art mini" data-art="lockin"></span>Block sites during Lock in</a><a href="#scene"><span class="lk-art mini" data-art="hole"></span>My own scene</a></div>
+    <div class="gtoc reveal"><a href="#todo"><span class="lk-art mini" data-art="todo"></span>To-do calendar</a><a href="#sync"><span class="lk-art mini" data-art="gsync"></span>Google sync</a><a href="#calendars"><span class="lk-art mini" data-art="calendars"></span>Other calendars</a><a href="#quickadd"><span class="lk-art mini" data-art="quickadd"></span>Quick add</a><a href="#blocksite"><span class="lk-art mini" data-art="lockin"></span>Block sites during Lock in</a><a href="#scene"><span class="lk-art mini" data-art="hole"></span>My own scene</a><a href="#background"><span class="lk-art mini" data-art="background"></span>My own background</a></div>
   </div>
 </section>
 
@@ -312,6 +312,27 @@ details p{color:var(--muted);margin-top:10px;font-size:15px}
   </div>
 </section>
 
+<section id="background">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="eyebrow">Make it yours</div>
+      <h2 style="margin-top:10px">Make your own background</h2>
+      <p>Want something behind everything that's all yours? Claude can draw a wallpaper for you: a quiet city at night, a forest, waves, shapes in your favorite colors. The free plan works.</p>
+    </div>
+    <div class="steps flow reveal">
+      <div class="step"><h3>Copy the prompt</h3><p>Click <b>Copy prompt</b> below and paste it into a new chat at <a href="https://claude.ai" target="_blank" rel="noopener">claude.ai</a>.</p></div>
+      <div class="step"><h3>Answer a few questions</h3><p>Claude asks what you want to see, the art style, the colors and how busy it should be. Then it draws your background.</p></div>
+      <div class="step"><h3>Save the file</h3><p>Download the <b>background.svg</b> Claude makes. If it only shows code, save all of it as <code>background.svg</code>.</p></div>
+      <div class="step"><h3>Pick it in Lock In</h3><p><b>⚙︎ Settings → Look → Background → My picture → Choose a picture…</b> Use <b>Darken</b> if the text is hard to read. Want changes? Ask Claude and pick the new file.</p></div>
+    </div>
+    <div class="prompt-box reveal">
+      <div class="pb-row"><span class="pb-hint">The prompt</span><button class="btn primary" id="pbCopyBg" type="button">Copy prompt</button></div>
+      <pre id="pbTextBg"></pre>
+    </div>
+    <div class="note reveal">Any photo works too (PNG, JPG, WebP). Your picture stays in your browser. To go back, pick <b>Art</b> or <b>Blank</b>.</div>
+  </div>
+</section>
+
 <section id="privacy">
   <div class="wrap">
     <div class="section-head"><div class="eyebrow">Privacy</div><h2 style="margin-top:10px">Your stuff stays on your computer</h2></div>
@@ -358,6 +379,13 @@ details p{color:var(--muted);margin-top:10px;font-size:15px}
   const out = document.getElementById("pbText"), btn = document.getElementById("pbCopy");
   out.textContent = PROMPT;
   btn.addEventListener("click", async ()=>{ try{ await navigator.clipboard.writeText(PROMPT); }catch(e){} btn.textContent = "Copied ✓"; setTimeout(()=>btn.textContent = "Copy prompt", 1600); });
+
+  const BG = "I want a custom wallpaper for the background of my study dashboard (a new-tab page called Lock In). A big clock sits in the middle of the screen, and small cards with my tasks, schedule and notes sit on top of the picture.\n\nFIRST, INTERVIEW ME. Ask these one at a time and wait for my answer each time. Don't make anything until I've answered all of them.\n1. What should the background show?\n2. What art style? Give me 4 or 5 quick options (for example pixel art, flat and minimal, soft gradients, watercolor, low-poly) and let me pick one or describe my own.\n3. What colors or mood? Suggest keeping it fairly dark and soft so white text stays easy to read, but go with what I say.\n4. How busy should it be: calm and simple, a little detail, or lots of detail?\n\nTHEN MAKE IT, following every rule below.\n\nRULES\n- One self-contained SVG file. It must start with: <svg xmlns=\"http://www.w3.org/2000/svg\" width=\"2560\" height=\"1440\" viewBox=\"0 0 2560 1440\">\n- It's a still picture, so no animation. No JavaScript, no <script>, no <foreignObject>, no <text>, and no external images, links or fonts.\n- Fill the whole 2560x1440 area (no transparent areas).\n- Keep the center (where the clock goes) calm and low-contrast. Put the most interesting parts toward the edges and corners.\n- Screens are different shapes and the page may crop the sides, so don't put anything important right at the edges.\n- Keep the file under 1 MB.\n\nOUTPUT\nGive me the finished SVG as a downloadable file named background.svg. If you can't make files, give me one complete code block I can save as background.svg. If I ask for changes later, keep following the same rules.";
+  const outBg = document.getElementById("pbTextBg"), btnBg = document.getElementById("pbCopyBg");
+  if(outBg && btnBg){
+    outBg.textContent = BG;
+    btnBg.addEventListener("click", async ()=>{ try{ await navigator.clipboard.writeText(BG); }catch(e){} btnBg.textContent = "Copied ✓"; setTimeout(()=>btnBg.textContent = "Copy prompt", 1600); });
+  }
 })();
 </script>
 </body>
