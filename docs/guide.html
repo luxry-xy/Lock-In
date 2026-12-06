@@ -44,7 +44,8 @@ h2 + .steps{margin-top:20px}
 .sub-h{margin-top:48px}
 
 .prompt-box{margin-top:24px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
-.pb-row{display:flex;gap:10px;flex-wrap:wrap}
+.pb-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.pb-hint{font-size:13px;color:var(--muted);font-weight:600}
 .pb-row input{flex:1;min-width:200px;background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit}
 .pb-row select{background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
 .prompt-box pre{margin:14px 0 0;white-space:pre-wrap;font-size:12.5px;line-height:1.5;color:var(--muted);max-height:240px;overflow:auto}
@@ -298,20 +299,16 @@ details p{color:var(--muted);margin-top:10px;font-size:15px}
       <p>Replace the black hole under Notes with your own scene: a koi pond, rain on a window, a campfire. Claude makes it for you, and the free plan works.</p>
     </div>
     <div class="steps flow reveal">
-      <div class="step"><h3>Describe it</h3><p>In Lock In, open <b>⚙︎ Settings → Colors → Black hole → My own scene</b>, or try it right here below.</p></div>
-      <div class="step"><h3>Copy the prompt</h3><p>Click <b>Copy prompt</b> and paste it into a new chat at <a href="https://claude.ai" target="_blank" rel="noopener">claude.ai</a>.</p></div>
+      <div class="step"><h3>Copy the prompt</h3><p>Click <b>Copy prompt</b> below and paste it into a new chat at <a href="https://claude.ai" target="_blank" rel="noopener">claude.ai</a>.</p></div>
+      <div class="step"><h3>Answer a few questions</h3><p>Claude asks what you want to see, the art style, the colors and how much it should move. Then it makes your scene.</p></div>
       <div class="step"><h3>Save the file</h3><p>Download the <b>scene.svg</b> Claude makes. If it only shows code, save all of it as <code>scene.svg</code>.</p></div>
-      <div class="step"><h3>Pick it in Lock In</h3><p>Click <b>Choose file…</b>. Want changes? Ask Claude ("make it slower") and pick the new file.</p></div>
+      <div class="step"><h3>Pick it in Lock In</h3><p><b>⚙︎ Settings → Look → My own scene → Choose file…</b> Want changes? Ask Claude ("make it slower") and pick the new file.</p></div>
     </div>
     <div class="prompt-box reveal">
-      <div class="pb-row">
-        <input id="pbIdea" placeholder="What should your scene show? e.g. a koi pond at night" autocomplete="off">
-        <select id="pbStyle"><option value="pixel">Pixel art</option><option value="flat">Flat &amp; minimal</option><option value="soft">Soft glow</option></select>
-        <button class="btn primary" id="pbCopy" type="button">Copy prompt</button>
-      </div>
+      <div class="pb-row"><span class="pb-hint">The prompt</span><button class="btn primary" id="pbCopy" type="button">Copy prompt</button></div>
       <pre id="pbText"></pre>
     </div>
-    <div class="note reveal">Also works with GIF, animated WebP, PNG, JPG or MP4/WebM video, up to 50 MB. Your file stays in your browser. To fit your colors, check <b>Use my theme colors</b> before copying the prompt, turn on <b>Tint my scene to match my theme</b>, or click <b>Match my theme to my scene</b>. To go back, pick <b>Original colors</b>, <b>Match my theme</b>, or <b>Off</b>.</div>
+    <div class="note reveal">Also works with GIF, animated WebP, PNG, JPG or MP4/WebM video, up to 50 MB. Your file stays in your browser. To go back, pick <b>Original colors</b>, <b>Match my theme</b>, or <b>Off</b>.</div>
   </div>
 </section>
 
@@ -357,36 +354,10 @@ details p{color:var(--muted);margin-top:10px;font-size:15px}
 <script src="site.js"></script>
 <script>
 (function(){
-  const STYLES = {
-    pixel: "Pixel-art look: draw everything from small square blocks (use shape-rendering=\"crispEdges\"), with a limited palette of about 8 to 12 colors.",
-    flat:  "Flat, minimal look: simple clean shapes, smooth curves, no outlines or textures, and a small palette of 4 to 6 colors.",
-    soft:  "Soft, glowing look: gentle gradients, blurred glows (feGaussianBlur filters), and calm, dreamy colors.",
-  };
-  function promptFor(idea, style){
-    idea = String(idea||"").trim() || "a calm night sky with a slowly drifting moon and twinkling stars";
-    return `Make me an animated SVG scene for a small widget on my study dashboard. Follow every rule below exactly and don't ask me any questions.
-
-WHAT IT SHOWS
-${idea}
-
-STYLE
-${STYLES[style] || STYLES.pixel}
-
-RULES
-- One self-contained SVG file. It must start with: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" preserveAspectRatio="xMidYMid slice">
-- Animate only with CSS @keyframes inside a <style> tag, or with SMIL (<animate>, <animateTransform>, <animateMotion>). No JavaScript and no <script> tag. No external images, links or fonts.
-- Every animation loops forever. Keep the motion slow and smooth (loops of about 6 to 30 seconds) so it's calm to look at while studying. No flashing.
-- Fill the whole 600×400 area with a background color or gradient (no transparent areas). Keep it fairly dark overall.
-- Keep the main subject near the middle. The widget may crop up to 80 px off any side.
-- Keep the file under 300 KB.
-
-OUTPUT
-Give me the finished SVG as a downloadable file named scene.svg. If you can't make files, give me one complete code block I can save as scene.svg. Don't explain it.`;
-  }
-  const idea = document.getElementById("pbIdea"), style = document.getElementById("pbStyle"), out = document.getElementById("pbText"), btn = document.getElementById("pbCopy");
-  const upd = ()=>{ out.textContent = promptFor(idea.value, style.value); };
-  idea.addEventListener("input", upd); style.addEventListener("change", upd); upd();
-  btn.addEventListener("click", async ()=>{ try{ await navigator.clipboard.writeText(out.textContent); }catch(e){} btn.textContent = "Copied ✓"; setTimeout(()=>btn.textContent = "Copy prompt", 1600); });
+  const PROMPT = "I want a custom animated scene for a small widget on my study dashboard (a new-tab page called Lock In).\n\nFIRST, INTERVIEW ME. Ask these one at a time and wait for my answer each time. Don't make anything until I've answered all of them.\n1. What should the scene show?\n2. What art style? Give me 4 or 5 quick options (for example pixel art, flat and minimal, soft glow, watercolor, neon) and let me pick one or describe my own.\n3. What colors or mood? Suggest keeping it fairly dark so it sits nicely on the page, but go with what I say.\n4. How much should it move: barely, gently, or lively?\n\nTHEN MAKE IT, following every rule below.\n\nRULES\n- One self-contained SVG file. It must start with: <svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 400\" preserveAspectRatio=\"xMidYMid slice\">\n- Animate only with CSS @keyframes inside a <style> tag, or with SMIL (<animate>, <animateTransform>, <animateMotion>). No JavaScript and no <script> tag. No external images, links or fonts.\n- Every animation loops forever. Keep the motion smooth and calm enough to look at while studying (loops of about 6 to 30 seconds). No flashing.\n- Fill the whole 600x400 area (no transparent areas).\n- Keep the main subject near the middle. The widget may crop up to 80 px off any side.\n- Keep the file under 300 KB.\n\nOUTPUT\nGive me the finished SVG as a downloadable file named scene.svg. If you can't make files, give me one complete code block I can save as scene.svg. If I ask for changes later, keep following the same rules.";
+  const out = document.getElementById("pbText"), btn = document.getElementById("pbCopy");
+  out.textContent = PROMPT;
+  btn.addEventListener("click", async ()=>{ try{ await navigator.clipboard.writeText(PROMPT); }catch(e){} btn.textContent = "Copied ✓"; setTimeout(()=>btn.textContent = "Copy prompt", 1600); });
 })();
 </script>
 </body>
