@@ -8,18 +8,38 @@ const NEW_TAB = [/^chrome:\/\/startpageshared/i, /^opera:\/\/startpage/i, /^chro
                  /^chrome:\/\/newtab/i, /^chrome-search:\/\/local-ntp/i, /^opera:\/\/newtab/i];
 const isNewTab = (u)=> !!u && NEW_TAB.some(r=>r.test(u));
 const handled = new Set();
+// Tabs Lock In opened itself (to replace Opera's Speed Dial) are brand new, never "reopened" ones.
+// Opera can hand those a copy of sessionStorage, which made them look reopened (see the reopened-tab code below).
+const fresh = new Set();
+function markFresh(id){ if(id==null) return; fresh.add(id); setTimeout(()=>fresh.delete(id), 30e3); }
 
+// Opera sometimes refuses to close a tab while it's still being set up ("Tabs cannot be edited right now"),
+// which left a Speed Dial tab behind next to every Lock In tab. So keep trying for a couple of seconds.
+const wait = ms=>new Promise(r=>setTimeout(r, ms));
+async function closeTab(id){
+  for(const ms of [0, 120, 300, 600, 1000, 1600]){
+    if(ms) await wait(ms);
+    try{ await API.tabs.remove(id); }
+    catch(e){ if(/no tab/i.test(String(e && e.message))) return true; continue; }   // already gone / not allowed yet
+    await wait(80);                                     // make sure it really closed (Opera can ignore it)
+    const still = await Promise.resolve(API.tabs.get(id)).catch(()=>null);
+    if(!still || !isNewTab(still.url || still.pendingUrl)) return true;
+  }
+  return false;
+}
 async function swap(tab){
   if(handled.has(tab.id)) return;
   handled.add(tab.id);
+  let made = null;
   try{
-    await API.tabs.create({url: PAGE, windowId: tab.windowId, index: tab.index, active: true});
-    await API.tabs.remove(tab.id);
+    made = await API.tabs.create({url: PAGE, windowId: tab.windowId, index: tab.index, active: true});
+    markFresh(made && made.id);
   }catch(e){
-    // fall back to loading Lock In in the same tab
+    // couldn't open a new tab: load Lock In in the same tab instead
     Promise.resolve(API.tabs.update(tab.id, {url: PAGE})).catch(()=>{});
   }
-  setTimeout(()=>handled.delete(tab.id), 5000);
+  if(made) await closeTab(tab.id);
+  setTimeout(()=>handled.delete(tab.id), 8000);
 }
 if(!USES_OVERRIDE){
   chrome.tabs.onCreated.addListener(tab=>{ if(isNewTab(tab.pendingUrl || tab.url)) swap(tab); });
@@ -175,13 +195,15 @@ chrome.runtime.onStartup.addListener(()=>{ try{ chrome.storage.session.set({star
 chrome.runtime.onMessage.addListener((msg, sender)=>{
   if(!(msg && msg.type==="reopenedNewTab" && sender.tab)) return;
   const tabId = sender.tab.id;
+  if(fresh.has(tabId)) return;                          // a tab we just opened ourselves
   (async ()=>{
     const {startedAt=0} = chrome.storage.session ? await chrome.storage.session.get("startedAt").catch(()=>({})) : {};
-    if(Date.now() - startedAt < 20e3 || !sender.tab.active) return;
-    if(chrome.sessions){
-      const recent = await chrome.sessions.getRecentlyClosed({maxResults:1}).catch(()=>[]);
-      if(recent.length) await chrome.sessions.restore().catch(()=>{});
-    }
+    if(Date.now() - startedAt < 20e3 || !sender.tab.active || !chrome.sessions) return;
+    const [last] = await chrome.sessions.getRecentlyClosed({maxResults:1}).catch(()=>[]);
+    // Only bring back a real page. Never a Speed Dial / start page, and never another Lock In tab.
+    const url = last && last.tab ? (last.tab.url || "") : "";
+    if(!last || !last.tab || isNewTab(url) || url.startsWith(PAGE) || /^(about:blank|chrome:\/\/|opera:\/\/|edge:\/\/)/i.test(url)) return;
+    await chrome.sessions.restore().catch(()=>{});
     chrome.tabs.remove(tabId).catch(()=>{});
   })();
 });
