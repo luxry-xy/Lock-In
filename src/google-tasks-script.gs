@@ -39,7 +39,54 @@ function doGet(e) {
       ev.setTitle(p.action === 'doneEvent' ? '\u2713 ' + title : title);
       return out({ ok: true, title: ev.getTitle() });
     }
+    if (p.action === 'getBackup') return getBackup();
+    // ---- Google Calendar: move something to another day (keeps its time, if it has one) ----
+    if (p.action === 'moveEvent') {
+      var mv = null;
+      var mc = (p.cal && CalendarApp.getCalendarById(p.cal)) || CalendarApp.getDefaultCalendar();
+      mv = mc.getEventById(p.id);
+      if (!mv) {
+        var mcals = CalendarApp.getAllOwnedCalendars();
+        for (var j = 0; j < mcals.length && !mv; j++) mv = mcals[j].getEventById(p.id);
+      }
+      if (!mv) return out({ ok: false, error: 'event not found' });
+      var nd = p.date.split('-').map(Number);
+      if (mv.isAllDayEvent()) {
+        var days = Math.round((mv.getAllDayEndDate().getTime() - mv.getAllDayStartDate().getTime()) / 864e5) || 1;
+        mv.setAllDayDates(new Date(nd[0], nd[1] - 1, nd[2]), new Date(nd[0], nd[1] - 1, nd[2] + days));
+      } else {
+        var s0 = mv.getStartTime(), e0 = mv.getEndTime();
+        var ns = new Date(nd[0], nd[1] - 1, nd[2], s0.getHours(), s0.getMinutes());
+        mv.setTime(ns, new Date(ns.getTime() + (e0.getTime() - s0.getTime())));
+      }
+      return out({ ok: true });
+    }
+    // ---- Google Calendar: stretch something over several days (start stays, last day = p.end) ----
+    if (p.action === 'spanEvent') {
+      var sv = null;
+      var sc = (p.cal && CalendarApp.getCalendarById(p.cal)) || CalendarApp.getDefaultCalendar();
+      sv = sc.getEventById(p.id);
+      if (!sv) {
+        var scals = CalendarApp.getAllOwnedCalendars();
+        for (var k = 0; k < scals.length && !sv; k++) sv = scals[k].getEventById(p.id);
+      }
+      if (!sv) return out({ ok: false, error: 'event not found' });
+      var a = p.start.split('-').map(Number), b = p.end.split('-').map(Number);
+      if (sv.isAllDayEvent()) {
+        sv.setAllDayDates(new Date(a[0], a[1] - 1, a[2]), new Date(b[0], b[1] - 1, b[2] + 1));
+      } else {
+        var st = sv.getStartTime(), en = sv.getEndTime();
+        var ne = new Date(b[0], b[1] - 1, b[2], en.getHours(), en.getMinutes());
+        if (ne <= st) ne = new Date(st.getTime() + (en.getTime() - st.getTime()));
+        sv.setTime(st, ne);
+      }
+      return out({ ok: true });
+    }
     // ---- Google Tasks ----
+    if (p.action === 'moveTask') {
+      Tasks.Tasks.patch({ due: p.date + 'T00:00:00.000Z' }, p.list, p.id);
+      return out({ ok: true });
+    }
     if (p.action === 'complete') {
       Tasks.Tasks.patch({ status: 'completed' }, p.list, p.id);
       return out({ ok: true });
@@ -67,6 +114,31 @@ function doGet(e) {
   } catch (err) {
     return out({ ok: false, error: String(err && err.message || err) });
   }
+}
+// ---- Backup: Lock In keeps a copy of your schedule, tasks and settings here (in this script's private storage,
+// in your Google account), so a reinstall doesn't mean starting over. Split into pieces: each one holds at most 9 KB.
+function doPost(e) {
+  try {
+    var b = JSON.parse((e.postData && e.postData.contents) || '{}');
+    if (b.action === 'saveBackup') {
+      var data = String(b.data || ''), props = PropertiesService.getUserProperties();
+      if (data.length > 400000) return out({ ok: false, error: 'backup too big' });
+      var old = Number(props.getProperty('lockinBackupParts') || 0), parts = {}, n = 0;
+      for (var i = 0; i < data.length; i += 8000) parts['lockinBackup_' + (n++)] = data.slice(i, i + 8000);
+      parts.lockinBackupParts = String(n); parts.lockinBackupAt = String(Date.now());
+      props.setProperties(parts);
+      for (var j = n; j < old; j++) props.deleteProperty('lockinBackup_' + j);
+      return out({ ok: true, savedAt: Number(parts.lockinBackupAt), parts: n });
+    }
+    return out({ ok: false, error: 'unknown action' });
+  } catch (err) {
+    return out({ ok: false, error: String(err) });
+  }
+}
+function getBackup() {
+  var props = PropertiesService.getUserProperties(), n = Number(props.getProperty('lockinBackupParts') || 0), s = '';
+  for (var i = 0; i < n; i++) s += props.getProperty('lockinBackup_' + i) || '';
+  return out({ ok: true, savedAt: Number(props.getProperty('lockinBackupAt') || 0), data: s });
 }
 function out(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);

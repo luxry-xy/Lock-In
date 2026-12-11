@@ -32,6 +32,8 @@ const SettingsUI = (()=>{
     {key:"gsync", tab:"sync", title:"Google sync", badge:"Optional",
       desc:"Tasks you add here show up in Google Calendar, checking them off syncs back, and your Google Tasks show up here.",
       guide:"guide.html#sync"},
+    {match:"Backup", key:"backup", tab:"sync", title:"Backup",
+      desc:"A copy of your schedule and everything else, so you never have to rebuild it from scratch."},
     {match:"Other calendars", key:"calendars", tab:"sync", title:"Other calendars", badge:"Optional",
       desc:"Show today's events from other calendars, like school or sports, in your task list. One iCal link per line.",
       guide:"guide.html#calendars"},

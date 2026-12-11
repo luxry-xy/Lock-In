@@ -706,3 +706,129 @@ html.light .schedule li.free .what{color:var(--accent2)}
 /* my own scene: just an example picture, Choose file and Remove */
 .scene-simple{display:flex;flex-direction:column;gap:10px}
 .scene-ref{width:100%;max-width:420px;height:auto;display:block;border-radius:12px}
+
+/* task add row: time box next to the class, description on its own line */
+.taskform{gap:8px}
+#taskTime{width:auto;flex:0 0 auto;padding:8px 6px;font-size:13px}
+#taskDesc{font-size:13px}
+html:not(.light) #taskTime::-webkit-calendar-picker-indicator{filter:invert(1);opacity:.6}
+.tasks li span.t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tasks .tdesc{font-size:12px;color:var(--muted);cursor:text;overflow-wrap:anywhere}
+.tasks li.done .tdesc{text-decoration:none}
+.tasks .tdesc-edit{font-size:12px;padding:3px 6px;margin-top:2px}
+.tasks li span.t{flex:1 1 auto}
+.tasks li .tag,.tasks li .clk,.tasks li .x{flex-shrink:0}
+.taskform .row-c #taskInput{flex:1 1 auto;min-width:0}
+.taskform #taskSubject{flex:0 1 auto;max-width:110px}
+.taskform #taskTime{width:96px}
+
+/* full-screen button on the animation (top-left) */
+.orbit-full{position:absolute;top:10px;left:10px;z-index:3;width:30px;height:30px;padding:0;display:grid;place-items:center;
+  border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(10,10,18,.45);color:#fff;backdrop-filter:blur(4px);
+  opacity:0;transition:opacity .2s, background .2s;cursor:pointer}
+.orbit-card:hover .orbit-full,.orbit-full:focus-visible,.orbit-card.is-full .orbit-full{opacity:.85}
+.orbit-full:hover{opacity:1!important;background:rgba(10,10,18,.7)}
+.orbit-full .of-out{display:none}
+.orbit-card.is-full .orbit-full .of-in{display:none}
+.orbit-card.is-full .orbit-full .of-out{display:inline}
+.orbit-card.is-full{border-radius:0;border:none}
+.orbit-card.is-full .orbit-full{top:18px;left:18px;opacity:0}
+.orbit-card.is-full:hover .orbit-full{opacity:.85}
+@media (hover:none){ .orbit-full{opacity:.85} }
+
+/* skill edit button + panel */
+.skill{display:block}
+.skill .sk-row{display:flex;align-items:center;gap:10px}
+.skill .ed{position:absolute;top:50%;right:28px;transform:translateY(-50%);border:none;background:none;color:var(--muted);padding:2px 6px;font-size:13px;opacity:0;cursor:pointer}
+.skill:hover .ed,.skill.open .ed{opacity:1}
+.skill .ed:hover,.skill .x:hover{color:var(--text)}
+.skill{padding-right:54px}
+.skill.open{border-color:var(--acc-line);background:var(--acc-soft)}
+.skill.open .ed,.skill.open .x{top:22px}
+.skill .sk-notes{font-size:12px;color:var(--muted);margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere}
+.sk-edit{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);display:grid;gap:10px;animation:skIn .22s ease}
+@keyframes skIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.sk-edit label{display:grid;gap:5px;font-size:12px;color:var(--muted)}
+.sk-edit input,.sk-edit textarea{font-size:13.5px;color:var(--text);width:100%;resize:vertical}
+.sk-label{font-size:12px;color:var(--muted)}
+.sk-days{display:flex;gap:6px;flex-wrap:wrap}
+.sk-day{font-size:11.5px;padding:5px 9px;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer}
+.sk-day.on{background:var(--acc-soft);border-color:var(--acc-line);color:var(--accent);font-weight:600}
+.sk-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sk-actions button[disabled]{opacity:.4;cursor:default}
+.sk-edit textarea{font-family:inherit;line-height:1.45;min-height:52px}
+.sk-edit label .muted{display:inline;font-size:11px}
+.sk-days{gap:4px;flex-wrap:nowrap}
+.sk-day{flex:1 1 0;min-width:0;padding:5px 2px;text-align:center;font-size:11px}
+.sk-actions{flex-wrap:nowrap}
+.sk-actions .mini{padding:5px 9px;font-size:12px;white-space:nowrap}
+.skill.open .x{opacity:1}
+
+/* drag a calendar item to another day */
+.cal-chip[draggable="true"],#calDay li[draggable="true"]{cursor:grab}
+.cal-chip.dragging,#calDay li.dragging{opacity:.4}
+#calGrid.drag-on .cal-cell:not(.blank){transition:background .12s, box-shadow .12s}
+#calGrid .cal-cell.drop-over{background:var(--acc-soft);box-shadow:inset 0 0 0 2px var(--accent)}
+
+/* Reminders tab */
+#tabRem .rem-when{gap:6px}
+#tabRem .rem-when input[type=date]{flex:1 1 auto;min-width:0}
+#tabRem .rem-when input[type=time]{width:104px;flex:0 0 auto}
+#tabRem .rem-when select{flex:0 1 auto;max-width:120px}
+html:not(.light) #tabRem input::-webkit-calendar-picker-indicator{filter:invert(1);opacity:.6}
+#remList h3{font-size:12px;color:var(--muted);font-weight:600;margin:14px 0 6px;text-transform:none}
+.rem-ul{list-style:none;margin:0;padding:0}
+.rem-ul li.rem{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line);position:relative}
+.rem-ul li.rem:last-child{border-bottom:none}
+.rem-ul .rem-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.rem-ul .rem-w{font-size:11.5px;color:var(--muted)}
+.rem-ul .rem-bell{width:18px;text-align:center;font-size:13px;opacity:.8}
+.rem-ul li.done .rem-t > :first-child, .rem-ul li.done .rem-t{color:var(--muted)}
+.rem-ul li.done .rem-t{text-decoration:line-through}
+.rem-ul li.done .rem-w{text-decoration:none}
+.rem-ul .x{border:none;background:none;color:var(--muted);opacity:0;cursor:pointer;padding:2px 6px}
+.rem-ul li:hover .x{opacity:1}
+.rem-ul.past li{opacity:.6}
+/* flags in today's Schedule */
+.rem-flags{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0 10px;padding:8px 10px;border-radius:10px;
+  background:color-mix(in srgb,var(--warn) 12%,transparent);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent);font-size:13px}
+.rem-flag{border:none;background:none;color:var(--text);padding:2px 4px;cursor:pointer;font-size:13px;border-radius:6px}
+.rem-flag:not(:last-child)::after{content:" ·";color:var(--muted)}
+.rem-flag:hover{background:color-mix(in srgb,var(--warn) 18%,transparent)}
+.rem-flag.done{text-decoration:line-through;color:var(--muted)}
+.schedule li.rem-line{cursor:pointer;border-left:3px solid var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent)}
+.schedule li.rem-line .what{color:var(--text);font-weight:500}
+.schedule li.rem-line.done .what{text-decoration:line-through;color:var(--muted);font-weight:400}
+/* three tabs on one line */
+#taskTabs{flex-wrap:nowrap}
+#taskTabs .tab{flex:1 1 0;min-width:0;white-space:nowrap;padding-left:4px;padding-right:4px;font-size:14px}
+#tabRem .rem-when input[type=date]{flex:1 1 130px;min-width:128px}
+#tabRem .rem-when input[type=time]{width:96px}
+#tabRem .rem-when select{max-width:104px}
+#taskTabs{grid-template-columns:repeat(3,1fr)}
+
+/* multi-day items: one bar across the days, with a handle on the right edge to stretch it */
+#calGrid .cal-chip{position:relative}
+#calGrid .cal-chip.span{border-radius:0;margin-left:-5px;margin-right:-5px;overflow:visible}
+#calGrid .cal-chip.span.row-start{margin-left:0;border-top-left-radius:4px;border-bottom-left-radius:4px}
+#calGrid .cal-chip.span.row-end{margin-right:0;border-top-right-radius:4px;border-bottom-right-radius:4px}
+#calGrid .cal-chip .cl{display:block;position:relative;z-index:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  width:calc(var(--n) * 100% + (var(--n) - 1) * 10px - 6px);pointer-events:none}
+#calGrid .cal-rs{position:absolute;top:0;right:0;bottom:0;width:9px;cursor:ew-resize;border-radius:0 6px 6px 0;opacity:0;
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--accent) 55%,transparent));transition:opacity .15s;touch-action:none}
+#calGrid .cal-rs::after{content:"";position:absolute;top:25%;bottom:25%;right:3px;width:2px;border-radius:2px;background:var(--accent)}
+#calGrid .cal-chip:hover .cal-rs, body.cal-resizing #calGrid .cal-rs{opacity:1}
+body.cal-resizing, body.cal-resizing *{cursor:ew-resize !important;user-select:none}
+#calGrid .cal-cell.span-on{background:var(--acc-soft);box-shadow:inset 0 0 0 1px var(--acc-line)}
+
+/* This week: the busier the day, the more its outline glows (in the same color as its bar) */
+.wk{--g:0;--gc:var(--accent);transition:box-shadow .3s ease, border-color .3s ease;
+  border-color:color-mix(in srgb, var(--gc) calc(var(--g) * 85%), var(--line));
+  box-shadow:0 0 calc(var(--g) * 22px) calc(var(--g) * 1.5px) color-mix(in srgb, var(--gc) calc(var(--g) * 55%), transparent),
+             inset 0 0 calc(var(--g) * 14px) color-mix(in srgb, var(--gc) calc(var(--g) * 14%), transparent)}
+.wk.medium{--gc:var(--warn)}
+.wk.heavy{--gc:var(--bad);border-color:color-mix(in srgb, var(--gc) calc(var(--g) * 85%), var(--line))}
+.wk.packed{animation:wkPulse 3.2s ease-in-out infinite}
+@keyframes wkPulse{50%{box-shadow:0 0 30px 3px color-mix(in srgb, var(--gc) 70%, transparent),
+                                  inset 0 0 18px color-mix(in srgb, var(--gc) 20%, transparent)}}
+@media (prefers-reduced-motion: reduce){ .wk.packed{animation:none} }

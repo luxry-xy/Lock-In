@@ -438,7 +438,9 @@ const OrbitScene = (()=>{
 
   function resize(){
     const rect = cv.getBoundingClientRect();
-    const w = Math.max(40, Math.round(rect.width/PX)), h = Math.max(30, Math.round(rect.height/PX));
+    // big (full screen): use chunkier pixels so it draws about as many as the card does and stays smooth
+    const px = Math.max(PX, Math.sqrt(rect.width*rect.height/60000));
+    const w = Math.max(40, Math.round(rect.width/px)), h = Math.max(30, Math.round(rect.height/px));
     if(w===W && h===H) return;
     W = w; H = h; cv.width = W; cv.height = H; img = ctx.createImageData(W, H); last = 0; buildSky(); makeSpecks();
     const m = (getComputedStyle(cv.parentElement).backgroundColor||"").match(/\d+/g);

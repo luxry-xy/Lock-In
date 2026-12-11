@@ -53,7 +53,7 @@ function setThemeVars(th, mode){
 })();
 
 let state = { tasks:[], calDone:{}, arrival:{}, templates:{}, dayPlans:{}, sleepLog:[], accent:"#7c9cff", dim:45, lockText:100,
-              taskTab:"tasks", hole:null, holeTheme:false, sceneTint:false, nstar:"both", space:null, mode:"dark", themeLight:{}, doneQueue:[], doneCatchUp:false,
+              taskTab:"tasks", reminders:[], calEnds:{}, autoBackup:true, calMoves:{}, moveQueue:[], hole:null, holeTheme:false, sceneTint:false, nstar:"both", space:null, mode:"dark", themeLight:{}, doneQueue:[], doneCatchUp:false,
               projects:[], reviews:[], focusLog:{}, blockSite:false,
               bg:"art", wall:"", wallDim:35, wallBw:false, theme:{}, googleSuggest:true, hintsSeen:false, setupDone:false,
               categories:null, homeOn:null, homeBase:960, homeDays:"weekdays", focusMin:25, notes:"", noteList:[], searchHist:[], dueItems:[], classes:null, skills:[], tasksUrl:"", gtasks:null, gtasksAt:0, gtasksError:"",
@@ -142,18 +142,29 @@ function detectSubject(title){
 const cleanTitle = (t)=> String(t||"").replace(/\\([,;\\])/g,"$1").replace(/\\n/g," ").replace(/\s*\[[^\]]*\]\s*/g," ").replace(/\s+/g," ").trim();
 const dueDate = (due)=>{ const [y,m,d]=due.slice(0,10).split("-").map(Number); return new Date(y,m-1,d); };
 // Everything for "Coming up": your To-do calendar first, plus Google Tasks (backup) if connected
+// a date moved to another day (keeps the time of day, unless it's all-day)
+function movedDate(d, dk, dateOnly){
+  if(!dk) return d;
+  const [y,m,dd] = dk.split("-").map(Number);
+  return dateOnly ? new Date(y, m-1, dd) : new Date(y, m-1, dd, d.getHours(), d.getMinutes());
+}
 function upcomingItems(all){
   const today = new Date(logical().date);
   const oldest = new Date(today); oldest.setDate(oldest.getDate()-3);
   const out = [], seen = new Set();
   const myDesc = {}; for(const t of (state.dueItems||[])) if(t.desc) myDesc[t.title.toLowerCase()+"|"+t.date] = t.desc;
   if(state.todoUrl && state.todoCache) for(const e of state.todoCache){
-    const d = new Date(e.start), key = "c|"+e.uid+"|"+e.start;
-    if(state.todoDone[key]) continue;
+    const key = "c|"+e.uid+"|"+e.start, d = movedDate(new Date(e.start), state.calMoves[key]);
+    if(state.todoDone[key] || /^\s*✓/.test(e.title)) continue;            // done here, or ✓ in Google Calendar
     const day = new Date(d); day.setHours(0,0,0,0);
     if((state.dueItems||[]).some(x=>x.done && x.title.toLowerCase()===cleanTitle(e.title).toLowerCase() && x.date===ymd(day))) continue;
     if(!all && day < oldest) continue;
-    out.push({key, uid:key, title:cleanTitle(e.title), date:d, allDay:e.allDay, src:"cal", calUid:e.uid, desc:e.desc || myDesc[cleanTitle(e.title).toLowerCase()+"|"+ymd(day)] || ""});
+    // last day it covers: your own stretch in Lock In, else the event's end (all-day ends are "the next day" in iCal)
+    let endK = state.calEnds[key] || null;
+    if(!endK && e.end){ const en = new Date(e.end - (e.allDay ? 864e5 : 1)); en.setHours(0,0,0,0);
+      const shift = Math.round((new Date(ymd(d)+"T00:00") - new Date(ymd(new Date(e.start))+"T00:00"))/864e5); en.setDate(en.getDate()+shift);
+      if(ymd(en) > ymd(d)) endK = ymd(en); }
+    out.push({key, uid:key, title:cleanTitle(e.title), date:d, endK, allDay:e.allDay, src:"cal", calUid:e.uid, desc:e.desc || myDesc[cleanTitle(e.title).toLowerCase()+"|"+ymd(day)] || ""});
     seen.add(cleanTitle(e.title).toLowerCase()+"|"+ymd(day));
   }
   for(const t of (state.dueItems||[])){                                 // things added right here in Lock In
@@ -163,14 +174,14 @@ function upcomingItems(all){
     const dt = new Date(y, m-1, d, ...(t.time ? t.time.split(":").map(Number) : [0,0]));
     const day = new Date(y, m-1, d);
     if(!all && day < oldest) continue;
-    out.push({key:"l|"+t.id, uid:"l|"+t.id, title:t.title, date:dt, allDay:!t.time, src:"local", local:t, pending:!t.synced, desc:t.desc||""});
+    out.push({key:"l|"+t.id, uid:"l|"+t.id, title:t.title, date:dt, endK:(t.end && t.end > t.date) ? t.end : null, allDay:!t.time, src:"local", local:t, pending:!t.synced, desc:t.desc||""});
     seen.add(t.title.toLowerCase()+"|"+t.date);
   }
   if(state.tasksUrl && state.gtasks) for(const t of state.gtasks){
     const key = "g|"+t.id; if(state.todoDone[key]) continue;
-    const d = t.due ? dueDate(t.due) : null;
+    const d = state.calMoves[key] ? movedDate(new Date(), state.calMoves[key], true) : t.due ? dueDate(t.due) : null;
     if(d && seen.has(cleanTitle(t.title).toLowerCase()+"|"+ymd(d))) continue;
-    out.push({key, uid:key, title:cleanTitle(t.title), date:d, allDay:true, src:"gt", list:t.listName, gt:t});
+    out.push({key, uid:key, title:cleanTitle(t.title), date:d, endK:(d && state.calEnds[key] > ymd(d)) ? state.calEnds[key] : null, allDay:true, src:"gt", list:t.listName, gt:t});
   }
   return out.sort((x,y)=>(x.date?x.date.getTime():9e15)-(y.date?y.date.getTime():9e15));
 }
@@ -292,6 +303,8 @@ function showTab(tab){
   document.querySelectorAll("#taskTabs .tab").forEach(b=>b.classList.toggle("on", b.dataset.tab===tab));
   $("tabTasks").classList.toggle("hidden", tab!=="tasks");
   $("tabSugg").classList.toggle("hidden", tab!=="sugg");
+  $("tabRem").classList.toggle("hidden", tab!=="rem");
+  if(tab==="rem" && !$("remDate").value) $("remDate").value = logical().dk;
   save("taskTab");
 }
 $("taskTabs").addEventListener("click", e=>{ const b = e.target.closest(".tab"); if(b) showTab(b.dataset.tab); });
@@ -402,15 +415,25 @@ function renderSchedule(){
   const {cur, mins, blocks} = currentBlock();
   const {date, dk} = logical();
   $("dayName").textContent = date.toLocaleDateString(undefined,{weekday:"long"});
-  $("schedule").innerHTML = blocks.length ? blocks.map(b=>{
+  // today's reminders: timed ones are flagged at their spot in the schedule, the rest in a bar on top
+  const rems = remindersOn(dk);
+  const timed = rems.filter(r=>r.time).map(r=>({r, m:dayMin(hhmmToMin(r.time))})).sort((a,b)=>a.m-b.m);
+  const untimed = rems.filter(r=>!r.time);
+  $("remFlags").innerHTML = untimed.length ? `<div class="rem-flags">🔔 ${untimed.map(r=>`<button class="rem-flag ${remDone(r,dk)?"done":""}" data-id="${r.id}" title="Click to check it off">${esc(r.text)}</button>`).join("")}</div>` : "";
+  const flagLi = x=>`<li class="rem-line ${remDone(x.r,dk)?"done":""} ${x.m<=mins?"past":""}" data-id="${x.r.id}" title="Reminder: click to check it off"><span class="tm">${fmt(x.m)}</span><span class="what">🔔 ${esc(x.r.text)}</span></li>`;
+  let ti = 0, html = "";
+  for(const b of blocks){
+    while(ti < timed.length && timed[ti].m < b.s) html += flagLi(timed[ti++]);
     const cls = [b.kind, b===cur?"current":"", b.e<=mins?"past":"", b.task&&b.task.done?"done":""].join(" ");
     const q = (b.queue||[]).map(t=>`<span class="queue">→ ${esc(t.text)}</span>`).join("");
-    return `<li class="${cls}"><span class="tm">${fmt(b.s)}–${fmt(b.e)}</span><span class="what">${b.kind==="task"?"📌 ":""}${esc(b.what)}${q}</span></li>`;
-  }).join("") : `<li class="sched-empty"><div class="se-title">Start adding!</div>
+    html += `<li class="${cls}"><span class="tm">${fmt(b.s)}–${fmt(b.e)}</span><span class="what">${b.kind==="task"?"📌 ":""}${esc(b.what)}${q}</span></li>`;
+  }
+  while(ti < timed.length) html += flagLi(timed[ti++]);
+  $("schedule").innerHTML = html || `<li class="sched-empty"><div class="se-title">Start adding!</div>
       <div class="muted small">Build your day: study blocks, practice, breaks, whatever works for you.</div>
       <button class="primary mini" id="startAdding">+ Add your first block</button></li>`;
   const sa = $("startAdding"); if(sa) sa.onclick = ()=>{ openEditor(); if(!document.querySelector("#editRows .edit-row")) $("addRow").click(); };
-  // "Got home at" slider — only if it's turned on (Settings) and it's one of its days
+  // "Got home at" slider — only when it's on (Settings) and it's one of its days
   const {dow} = logical();
   $("homeWrap").style.display = homeActive(dow) ? "" : "none";
   const a = state.arrival[dk] ?? homeBase();
@@ -490,7 +513,7 @@ $("addRow").onclick = ()=>{
   $("editRows").appendChild(editRow({s:last, e:end, what:"", subj:"Other"}));
 };
 $("saveToday").onclick = async ()=>{ const {dk}=logical(); state.dayPlans[dk]=readRows(); await save("dayPlans"); closeEditor(); };
-$("saveWeekly").onclick = async ()=>{ const {dk,dow}=logical(); state.templates[dow]=readRows(); delete state.dayPlans[dk]; await save("templates"); await save("dayPlans"); closeEditor(); };
+$("saveWeekly").onclick = async ()=>{ const {dk,dow}=logical(); state.templates[dow]=readRows(); delete state.dayPlans[dk]; await save("templates"); await save("dayPlans"); closeEditor(); backupSchedToSync(); };
 // Save for all 7 days (asks for a second click so you don't wipe other days by accident)
 let saveAllArmed = null;
 $("saveAll").onclick = async ()=>{
@@ -503,7 +526,7 @@ $("saveAll").onclick = async ()=>{
   const rows = readRows(), {dk} = logical();
   for(let d=0; d<7; d++) state.templates[d] = rows.map(b=>({...b}));
   Object.keys(state.dayPlans).forEach(k=>{ if(k>=dk) delete state.dayPlans[k]; });   // drop today/future one-off plans so it applies everywhere
-  await save("templates"); await save("dayPlans"); closeEditor();
+  await save("templates"); await save("dayPlans"); closeEditor(); backupSchedToSync();
 };
 $("resetDay").onclick = async ()=>{ const {dk,dow}=logical(); delete state.dayPlans[dk]; delete state.templates[dow]; await save("templates"); await save("dayPlans"); closeEditor(); };
 
@@ -535,7 +558,7 @@ function renderTasks(){
   $("taskList").innerHTML = list.length ? list.map(t=>`
     <li class="${t.done?"done":""}" data-id="${t.id}">
       <input type="checkbox" ${t.done?"checked":""}>
-      <span class="t">${esc(t.text)}</span>
+      <span class="t">${esc(t.text)}${t.desc ? `<span class="tdesc" title="Click to edit">${esc(t.desc)}</span>` : ""}</span>
       ${t.from!=null && t.date===dk ? `<span class="tag time">${fmt(t.from)}–${fmt(t.to)}</span>`:""}
       <span class="tag">${esc(t.subject)}</span>
       ${!t.done && t.date<dk ? '<span class="tag carry">carried over</span>':''}
@@ -549,7 +572,12 @@ function renderTasks(){
 $("taskList").addEventListener("click", async (e)=>{
   const li = e.target.closest("li[data-id]"); if(!li) return;
   const t = state.tasks.find(x=>x.id===li.dataset.id); if(!t) return;
-  if(e.target.matches("input[type=checkbox]")){ t.done = e.target.checked; t.doneOn = t.done?logical().dk:null; if(t.done && t.recoUid) await finishSuggestion(t.recoUid); }
+  if(e.target.matches("input[type=checkbox]")){
+    t.done = e.target.checked; t.doneOn = t.done?logical().dk:null;
+    if(t.done && t.recoUid) await finishSuggestion(t.recoUid);
+    await syncTaskDone(t);                                         // ✓ it in Google Calendar too
+  }
+  else if(e.target.closest(".tdesc")){ editTaskDesc(e.target.closest(".tdesc"), t); return; }
   else if(e.target.closest(".rev")){ await addReview(t.text, t.subject); return; }
   else if(e.target.matches(".x")){ state.tasks = state.tasks.filter(x=>x!==t); }
   else if(e.target.closest(".clk, .tag.time")){ openTimePop(e.target.closest(".clk, .tag.time"), {kind:"task", id:t.id}); return; }
@@ -597,22 +625,48 @@ function parseTask(raw){
   if(from!=null){ const dur = to - from; from = dayMin(from % 1440); to = from + dur; }
   return {text, from, to};
 }
+// Edit a task's description right in the list (Enter or click away saves, Esc cancels, empty removes it)
+function editTaskDesc(el, t){
+  const inp = document.createElement("input"); inp.className = "tdesc-edit"; inp.value = t.desc || "";
+  el.replaceWith(inp); inp.focus(); inp.select();
+  let done = false;
+  const finish = async keep=>{ if(done) return; done = true; if(keep){ t.desc = inp.value.trim(); await save("tasks"); } renderTasks(); };
+  inp.addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); finish(true); } else if(e.key==="Escape") finish(false); });
+  inp.addEventListener("blur", ()=>finish(true));
+  inp.addEventListener("click", e=>e.stopPropagation());
+}
+// The time box next to the class: fills in by itself from a typed time ("5-6"), or set it yourself.
+let taskTimeTouched = false;
+const hm = m=>`${String(Math.floor(m/60)%24).padStart(2,"0")}:${String(m%60).padStart(2,"0")}`;
+function taskTimes(p){
+  const v = $("taskTime").value;
+  if(taskTimeTouched && v){
+    const [h,mm] = v.split(":").map(Number), from = dayMin(h*60+mm);
+    const len = p.from!=null ? p.to - p.from : 60;                 // keep a typed length, else 1 hour
+    return {from, to:from+len};
+  }
+  if(taskTimeTouched && !v) return {from:null, to:null};          // cleared on purpose: next free block
+  return {from:p.from, to:p.to};
+}
 function taskPreview(){
-  const raw = $("taskInput").value; if(!raw.trim()){ $("taskHint").textContent = ""; return; }
-  const p = parseTask(raw);
+  const raw = $("taskInput").value;
+  if(!taskTimeTouched){ const q = raw.trim() ? parseTask(raw) : {from:null}; $("taskTime").value = q.from!=null ? hm(q.from) : ""; }
+  if(!raw.trim()){ $("taskHint").textContent = ""; return; }
+  const p = {...parseTask(raw)}; Object.assign(p, taskTimes(p));
   const subj = $("taskSubject").value==="Auto" ? detectSubject(p.text) : $("taskSubject").value;
   $("taskHint").textContent = (p.from!=null ? `📌 ${fmt(p.from)}–${fmt(p.to)} on today's schedule` : "→ goes into your next free block")
     + (subj!=="Other" ? ` · ${subj}` : "");
 }
 $("taskInput").addEventListener("input", taskPreview);
 $("taskSubject").addEventListener("change", taskPreview);
+$("taskTime").addEventListener("input", ()=>{ taskTimeTouched = true; taskPreview(); });
 $("taskForm").addEventListener("submit", async (e)=>{
   e.preventDefault();
   const raw = $("taskInput").value.trim(); if(!raw) return;
-  const p = parseTask(raw);
+  const p = parseTask(raw), tm = taskTimes(p), desc = $("taskDesc").value.trim();
   const subject = $("taskSubject").value==="Auto" ? detectSubject(p.text) : $("taskSubject").value;
-  state.tasks.push({id:Math.random().toString(36).slice(2), text:p.text, subject, date:logical().dk, done:false, from:p.from, to:p.to});
-  $("taskInput").value=""; $("taskHint").textContent = "";
+  state.tasks.push({id:Math.random().toString(36).slice(2), text:p.text, subject, date:logical().dk, done:false, from:tm.from, to:tm.to, ...(desc ? {desc} : {})});
+  $("taskInput").value = ""; $("taskDesc").value = ""; $("taskTime").value = ""; taskTimeTouched = false; $("taskHint").textContent = "";
   await save("tasks"); renderAll();
 });
 function refreshSubjects(){ const cur=$("taskSubject").value || "Auto"; $("taskSubject").innerHTML = ["Auto", ...subjects()].map(s=>`<option ${s===cur?"selected":""}>${esc(s)}</option>`).join(""); }
@@ -645,11 +699,127 @@ $("calToday").addEventListener("change", async (e)=>{
 let calView = null, calUserMoved = false, calSel = null;
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 const isTestTitle = (t)=> /test|quiz|exam|midterm|final/i.test(t);
+const daysBetween = (a, b)=>{ const [y1,m1,d1] = a.split("-").map(Number), [y2,m2,d2] = b.split("-").map(Number); return Math.round((new Date(y2,m2-1,d2) - new Date(y1,m1-1,d1))/864e5); };
+// every day an item covers gets a chip; multi-day ones come first so their bars line up across the week
 function calItemsByDay(){
   const map = {};
-  for(const it of upcomingItems(true)){ if(!it.date) continue; const k = ymd(it.date); (map[k] = map[k] || []).push(it); }
+  for(const it of upcomingItems(true)){
+    if(!it.date) continue;
+    const k0 = ymd(it.date), n = it.endK ? Math.min(90, daysBetween(k0, it.endK)) : 0;
+    for(let i=0;i<=n;i++){ const k = addDays(k0, i);
+      (map[k] = map[k] || []).push(n ? {...it, _pos: i===0 ? "start" : i===n ? "end" : "mid", _span:n+1} : it); }
+  }
+  for(const k in map) map[k].sort((a,b)=>(b._span||1)-(a._span||1) || ((a.date||0)-(b.date||0)));
   return map;
 }
+// ===== Stretch an item over several days: drag the handle on its right edge =====
+async function setSpan(key, endK, quiet){
+  const it = upcomingItems(true).find(x=>x.key===key); if(!it || !it.date) return;
+  const startK = ymd(it.date); if(endK < startK) endK = startK;
+  const before = it.endK || startK; if(before===endK) return;
+  const val = endK===startK ? null : endK;
+  if(it.src==="local"){ if(val) it.local.end = val; else delete it.local.end; await save("dueItems");
+    if(it.local.eventId) queueMove({kind:"span", id:it.local.eventId, start:startK, end:endK}); }
+  else { if(val) state.calEnds[key] = val; else delete state.calEnds[key]; await save("calEnds");
+    if(it.src==="cal" && it.calUid) queueMove({kind:"span", id:it.calUid, start:startK, end:endK}); }
+  renderAll();
+  if(!quiet){ const n = daysBetween(startK, endK)+1;
+    toast(n>1 ? `Now ${n} days` : "Back to 1 day", esc(it.title), ()=>setSpan(key, before, true)); }
+}
+let resizing = null;
+document.addEventListener("pointerdown", e=>{
+  const h = e.target.closest && e.target.closest("#calGrid .cal-rs"); if(!h) return;
+  e.preventDefault(); e.stopPropagation();
+  const chip = h.closest(".cal-chip"); const it = upcomingItems(true).find(x=>x.key===chip.dataset.key); if(!it) return;
+  resizing = {key:chip.dataset.key, start:ymd(it.date), end:it.endK || ymd(it.date)};
+  document.body.classList.add("cal-resizing"); paintSpan(resizing.end);
+}, true);
+function paintSpan(endK){
+  document.querySelectorAll("#calGrid .cal-cell[data-d]").forEach(c=>{
+    const d = c.dataset.d; c.classList.toggle("span-on", d>=resizing.start && d<=endK); });
+}
+document.addEventListener("pointermove", e=>{
+  if(!resizing) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY), c = el && el.closest("#calGrid .cal-cell[data-d]");
+  if(c){ resizing.end = c.dataset.d < resizing.start ? resizing.start : c.dataset.d; paintSpan(resizing.end); }
+});
+document.addEventListener("pointerup", ()=>{
+  if(!resizing) return;
+  const r = resizing; resizing = null; document.body.classList.remove("cal-resizing");
+  document.querySelectorAll("#calGrid .span-on").forEach(c=>c.classList.remove("span-on"));
+  calJustResized = Date.now(); setSpan(r.key, r.end);
+});
+let calJustResized = 0;
+// ===== Drag a calendar item to another day =====
+async function moveItem(key, dk, quiet){
+  const it = upcomingItems(true).find(x=>x.key===key); if(!it || !it.date) return;
+  const from = ymd(it.date); if(from===dk) return;
+  const len = it.endK ? daysBetween(from, it.endK) : 0;
+  if(it.src==="local"){
+    it.local.date = dk; if(len) it.local.end = addDays(dk, len); await save("dueItems");
+    if(it.local.eventId) queueMove({kind:"event", id:it.local.eventId, date:dk});
+  } else {
+    state.calMoves[key] = dk; await save("calMoves");
+    if(len && state.calEnds[key]){ state.calEnds[key] = addDays(dk, len); await save("calEnds"); }
+    if(it.src==="cal" && it.calUid) queueMove({kind:"event", id:it.calUid, date:dk});
+    if(it.src==="gt" && it.gt) queueMove({kind:"task", id:it.gt.id, list:it.gt.list, date:dk});
+  }
+  calSel = dk; renderAll();
+  if(!quiet){
+    const [y,m,d] = dk.split("-").map(Number);
+    toast("Moved", `${esc(it.title)} → ${new Date(y,m-1,d).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"})}`,
+      ()=>moveItem(key, from, true));
+  }
+}
+async function queueMove(q){
+  state.moveQueue = (state.moveQueue||[]).filter(x=>!(x.id===q.id && x.kind===q.kind)).concat(q);
+  await save("moveQueue"); flushMoves();
+}
+let moveChain = Promise.resolve();
+function flushMoves(){ moveChain = moveChain.then(flushMovesOnce, flushMovesOnce); return moveChain; }
+async function flushMovesOnce(){
+  if(!state.tasksUrl || !(state.moveQueue||[]).length) return;
+  for(const q of [...state.moveQueue]){
+    let r;
+    try{ r = await gtasksCall(q.kind==="task" ? {action:"moveTask", id:q.id, list:q.list, date:q.date}
+                            : q.kind==="span" ? {action:"spanEvent", id:q.id, cal:todoCalendarId()||null, start:q.start, end:q.end}
+                                              : {action:"moveEvent", id:q.id, cal:todoCalendarId()||null, date:q.date}); }
+    catch(e){ return; }                                             // offline: try again next sync
+    if(r && (r.ok || /not found/i.test(r.error||"") || Array.isArray(r.tasks))){
+      state.moveQueue = (state.moveQueue||[]).filter(x=>x!==q && !(x.id===q.id && x.kind===q.kind && x.date===q.date && x.end===q.end));
+      await save("moveQueue");
+      if(Array.isArray(r.tasks) && !oldScriptWarned){ oldScriptWarned = true;
+        toast("Update your Google script", "To move things in Google Calendar too: Settings → Sync → Google sync → Copy script → paste it at script.google.com → Deploy → Manage deployments → ✎ → New version → Deploy. Until then, moves only show in Lock In."); }
+    }
+  }
+}
+// drag and drop: chips in the calendar and items in the day list below → any day in the calendar
+let dragKey = null, dragFrom = null;
+document.addEventListener("dragstart", e=>{
+  const el = e.target.closest && e.target.closest("#calGrid .cal-chip[data-key], #calDay li[data-key]"); if(!el) return;
+  if(resizing){ e.preventDefault(); return; }
+  dragKey = el.dataset.key; dragFrom = el.dataset.day || null; el.classList.add("dragging"); closeTaskPop && closeTaskPop();
+  e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", el.textContent.trim());
+  $("calGrid").classList.add("drag-on");
+});
+document.addEventListener("dragend", e=>{
+  dragKey = null; document.querySelectorAll(".dragging,.drop-over").forEach(x=>x.classList.remove("dragging","drop-over"));
+  $("calGrid").classList.remove("drag-on");
+});
+$("calGrid").addEventListener("dragover", e=>{
+  if(!dragKey) return; const c = e.target.closest(".cal-cell[data-d]"); if(!c) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = "move";
+  document.querySelectorAll(".drop-over").forEach(x=>{ if(x!==c) x.classList.remove("drop-over"); }); c.classList.add("drop-over");
+});
+$("calGrid").addEventListener("dragleave", e=>{ const c = e.target.closest(".cal-cell"); if(c && !c.contains(e.relatedTarget)) c.classList.remove("drop-over"); });
+$("calGrid").addEventListener("drop", e=>{
+  const c = e.target.closest(".cal-cell[data-d]"); if(!c || !dragKey) return;
+  e.preventDefault(); const k = dragKey; dragKey = null;
+  // grabbed a later day of a multi-day item? shift the whole thing by the same amount
+  const it = upcomingItems(true).find(x=>x.key===k);
+  const target = (it && it.date && dragFrom) ? addDays(ymd(it.date), daysBetween(dragFrom, c.dataset.d)) : c.dataset.d;
+  moveItem(k, target);
+});
 function renderUpcoming(anim){
   const today = logical().date, todayK = ymd(today);
   if(!calView || !calUserMoved) calView = {y:today.getFullYear(), m:today.getMonth()};
@@ -666,7 +836,19 @@ function renderUpcoming(anim){
     if(dnum<1 || dnum>days){ html += `<div class="cal-cell blank"></div>`; continue; }
     const k = `${y}-${pad(m+1)}-${pad(dnum)}`, its = byDay[k] || [];
     const cls = ["cal-cell", k===todayK?"today":"", k<todayK?"past":"", k===calSel?"sel":""].join(" ");
-    const chips = its.slice(0,2).map(it=>`<span class="cal-chip ${isTestTitle(it.title)?"test":""}" data-key="${esc(it.key)}" title="${esc(it.title)}">${esc(it.title)}</span>`).join("")
+    const col = i % 7;                                       // 0 = Monday, 6 = Sunday
+    const chips = its.slice(0,2).map(it=>{
+      const last = !it._pos || it._pos==="end";
+      let cls = "", label = esc(it.title);
+      if(it._pos){
+        // each week row gets its own piece of the bar: rounded where it starts/ends, and its own label
+        const rowStart = it._pos==="start" || col===0, rowEnd = it._pos==="end" || col===6;
+        cls = "span" + (rowStart ? " row-start" : "") + (rowEnd ? " row-end" : "");
+        const n = Math.min(daysBetween(k, it.endK) + 1, 7 - col);
+        label = rowStart ? `<span class="cl" style="--n:${n}">${esc(it.title)}</span>` : "&nbsp;";
+      }
+      return `<span class="cal-chip ${isTestTitle(it.title)?"test":""} ${cls}" draggable="true" data-key="${esc(it.key)}" data-day="${k}" title="${esc(it.title)} (drag to move${last ? ", drag the right edge to make it longer" : ""})">${label}${last ? `<i class="cal-rs" aria-hidden="true"></i>` : ""}</span>`;
+    }).join("")
       + (its.length>2 ? `<span class="cal-more">+${its.length-2} more</span>` : "");
     html += `<button class="${cls}" data-d="${k}"><span class="n">${dnum}</span>${chips}</button>`;
   }
@@ -689,7 +871,7 @@ function renderCalDay(byDay){
     const its = (byDay || calItemsByDay())[calSel] || [];
     const label = calSel===ymd(logical().date) ? "Today" : d.toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"});
     html += `<h3>${label}<button class="ghost addhere" data-d="${calSel}">+ Add on this day</button></h3><ul class="upcoming">`
-      + (its.length ? its.map(it=>`<li data-key="${esc(it.key)}"><span>${esc(it.title)}${it.pending ? ` <span class="tag ${state.tasksUrl?"carry":""}" title="${state.tasksUrl?"Will be added to Google Calendar the next time Lock In can reach Google":"Only in Lock In — set up Google sync in ⚙︎ to send it to Google Calendar"}">${state.tasksUrl?"⟳ not synced yet":"only here"}</span>`:""}${it.date && !it.allDay ? ` <span class="muted">· ${it.date.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}</span>`:""}${it.list && it.list!=="My Tasks" ? ` <span class="list">· ${esc(it.list)}</span>`:""}</span><button class="chk" title="Done — hide it">✓</button></li>`).join("")
+      + (its.length ? its.map(it=>`<li data-key="${esc(it.key)}" draggable="true" title="Drag onto a day to move it"><span>${esc(it.title)}${it.endK ? ` <span class="muted small">· ${shortDay(ymd(it.date))} – ${shortDay(it.endK)}</span>` : ""}${it.pending ? ` <span class="tag ${state.tasksUrl?"carry":""}" title="${state.tasksUrl?"Will be added to Google Calendar the next time Lock In can reach Google":"Only in Lock In — set up Google sync in ⚙︎ to send it to Google Calendar"}">${state.tasksUrl?"⟳ not synced yet":"only here"}</span>`:""}${it.date && !it.allDay ? ` <span class="muted">· ${it.date.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}</span>`:""}${it.list && it.list!=="My Tasks" ? ` <span class="list">· ${esc(it.list)}</span>`:""}</span><button class="chk" title="Done — hide it">✓</button></li>`).join("")
                     : `<li class="muted small">Nothing due.</li>`) + `</ul>`;
   }
   if(undated.length) html += `<h3 style="margin-top:12px">No date</h3><ul class="upcoming">` + undated.slice(0,8).map(it=>`<li data-key="${esc(it.key)}"><span>${esc(it.title)}</span><button class="chk" title="Done — hide it">✓</button></li>`).join("") + `</ul>`;
@@ -715,6 +897,7 @@ $("calGrid").addEventListener("wheel", e=>{
 }, {passive:false});
 $("calGrid").addEventListener("click", e=>{
   const c = e.target.closest(".cal-cell[data-d]"); if(!c) return;
+  if(Date.now() - calJustResized < 400) return;                     // just finished stretching an item
   const chip = e.target.closest(".cal-chip[data-key]");
   if(calSel !== c.dataset.d){ calSel = c.dataset.d; renderUpcoming(); }
   if(chip){ const again = document.querySelector(`#calGrid .cal-chip[data-key="${CSS.escape(chip.dataset.key)}"]`); openTaskPop(chip.dataset.key, again || chip); }
@@ -921,7 +1104,7 @@ async function syncTodo(force){
     if(!text.includes("BEGIN:VCALENDAR")) throw new Error("that link isn't an iCal address");
     const from = new Date(); from.setHours(0,0,0,0); from.setDate(1); from.setMonth(from.getMonth()-2);
     const to = new Date(from); to.setMonth(to.getMonth()+15);   // two months back, a year ahead — for the month calendar
-    state.todoCache = ICal.expand(ICal.parse(text), from, to).map(e=>({uid:e.uid, title:e.title, start:e.start.getTime(), allDay:e.allDay, desc:(e.desc||"").slice(0,600)}));
+    state.todoCache = ICal.expand(ICal.parse(text), from, to).map(e=>({uid:e.uid, title:e.title, start:e.start.getTime(), end:e.end ? e.end.getTime() : null, allDay:e.allDay, desc:(e.desc||"").slice(0,600)}));
     state.todoAt = Date.now(); state.todoError = "";
     await save("todoCache"); await save("todoAt");
   }catch(e){ state.todoError = e.message; }
@@ -961,12 +1144,12 @@ async function syncCalendar(force){
 
 // Add something due — saved right here (no Google Calendar tab), then a little pop-up confirms it
 let toastTimer = null;
-function toast(title, sub, undo){
+function toast(title, sub, undo, label){
   const t = $("toast");
-  t.innerHTML = `<div><div class="tt">${esc(title)}</div><div class="ts">${sub}</div></div>` + (undo ? `<button class="ghost" id="toastUndo">Undo</button>` : "");
+  t.innerHTML = `<div><div class="tt">${esc(title)}</div><div class="ts">${sub}</div></div>` + (undo ? `<button class="ghost" id="toastUndo">${esc(label || "Undo")}</button>` : "");
   t.classList.add("show");
   if(undo) $("toastUndo").onclick = ()=>{ undo(); t.classList.remove("show"); };
-  clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove("show"), 4500);
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove("show"), label ? 15000 : 4500);
 }
 function dueLabel(date, time){
   const [y,m,d] = date.split("-").map(Number), dt = new Date(y,m-1,d), today = logical().date;
@@ -1624,7 +1807,29 @@ async function addNote(){
 }
 $("noteForm").addEventListener("submit", e=>{ e.preventDefault(); addNote(); });
 $("noteInput").addEventListener("input", fitNoteInput);
-$("noteInput").addEventListener("keydown", e=>{ if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); addNote(); } });
+// Lists: Enter (or ⌘/Ctrl+Enter) starts a new "• " line below. Enter on an empty bullet ends the list.
+const BUL = "• ";
+// returns "end" when the cursor sits on an empty last bullet (and removes it), else inserts a new bullet line
+function listEnter(t){
+  const v = t.value, pos = t.selectionStart, ls = v.lastIndexOf("\n", pos-1) + 1;
+  const line = v.slice(ls, pos);
+  if(/^\s*•\s*$/.test(line) && !v.slice(pos).trim()){
+    t.value = v.slice(0, ls).replace(/\n$/, ""); t.selectionStart = t.selectionEnd = t.value.length; return "end";
+  }
+  t.setRangeText("\n" + BUL, pos, t.selectionEnd, "end");
+  t.dispatchEvent(new Event("input", {bubbles:true}));
+  return "more";
+}
+$("noteInput").addEventListener("keydown", e=>{
+  if(e.key!=="Enter" || e.isComposing) return;
+  e.preventDefault();
+  if(listEnter($("noteInput"))==="end") addNote(); else fitNoteInput();
+});
+// same in a saved note you're editing: Enter adds a bullet line
+$("noteList").addEventListener("keydown", e=>{
+  if(e.key!=="Enter" || e.isComposing || !e.target.classList.contains("nt")) return;
+  e.preventDefault(); document.execCommand("insertText", false, "\n" + BUL);
+});
 // edit in place: saves as you type; empty a note and click away to delete it
 let noteSaveTimer = null;
 $("noteList").addEventListener("focusin", e=>{ const li = e.target.closest(".note"); if(li) li.classList.add("editing"); });
@@ -1653,6 +1858,129 @@ $("noteList").addEventListener("click", async e=>{
   });
 });
 
+// ===== Backup: so a lost or reinstalled Lock In doesn't mean rebuilding your schedule =====
+// 1) once a day (only if something changed) a copy goes quietly to your Google account, through your Google sync
+//    script. Nothing is downloaded. Restore it from Settings → Sync → Backup.
+// 2) a quiet copy of your weekly schedule in the browser's sync storage, restored by itself if Lock In starts with none
+// 3) "Download a backup file" in Settings, only when you click it
+const BACKUP_SKIP = new Set(["wall","calCache","calFetchedAt","calError","todoCache","todoAt","todoError","gtasks","gtasksAt","gtasksError","doneQueue","doneCatchUp","moveQueue","searchHist"]);
+function backupData(){
+  const data = {}; for(const k of Object.keys(state)) if(!BACKUP_SKIP.has(k)) data[k] = state[k];
+  let v = ""; try{ v = chrome.runtime.getManifest().version; }catch(e){}
+  return {app:"Lock In", version:v, savedAt:new Date().toISOString(), data};
+}
+function hashStr(str){ let h = 5381; for(let i=0;i<str.length;i++) h = (h*33 ^ str.charCodeAt(i)) >>> 0; return h.toString(36); }
+const fmtWhen = t=>new Date(t).toLocaleString(undefined,{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+function downloadBackup(){
+  const url = URL.createObjectURL(new Blob([JSON.stringify(backupData(), null, 1)], {type:"application/json"}));
+  const a = document.createElement("a"); a.href = url; a.download = `lockin-backup-${logical().dk}.json`; a.click();
+  setTimeout(()=>URL.revokeObjectURL(url), 60e3);
+}
+// send the backup to your Google sync script (POST, since it's too big for a link)
+async function cloudSave(){
+  if(!state.tasksUrl) return {ok:false, error:"no-google"};
+  const b = backupData(), body = JSON.stringify({action:"saveBackup", data: JSON.stringify(b)});
+  const r = await fetch(state.tasksUrl, {method:"POST", body, headers:{"Content-Type":"text/plain;charset=utf-8"}, redirect:"follow", cache:"no-store"});
+  let j = null; try{ j = JSON.parse(await r.text()); }catch(e){}
+  if(j && j.ok){
+    try{ localStorage.removeItem("lockin-cloud-hold"); localStorage.setItem("lockin-cloud-at", j.savedAt || Date.now()); localStorage.setItem("lockin-cloud-hash", hashStr(JSON.stringify(b.data))); localStorage.removeItem("lockin-cloud-old"); }catch(e){}
+    return {ok:true};
+  }
+  // an older script doesn't know about backups yet
+  try{ localStorage.setItem("lockin-cloud-old", "1"); }catch(e){}
+  return {ok:false, error:(j && j.error) || "old-script"};
+}
+// is there anything of yours to keep? (a brand-new Lock In has nothing — never back that up over a real backup)
+function hasUserData(){
+  return Object.keys(state.templates||{}).length || (state.tasks||[]).length || (state.skills||[]).length
+      || (state.noteList||[]).length || (state.dueItems||[]).length || (state.reminders||[]).length;
+}
+// once a day at most, and only if something changed
+async function autoBackup(){
+  if(state.autoBackup===false || !state.tasksUrl) return;
+  let at = 0, last = "", hold = 0;
+  try{ at = +localStorage.getItem("lockin-cloud-at") || 0; last = localStorage.getItem("lockin-cloud-hash") || ""; hold = +localStorage.getItem("lockin-cloud-hold") || 0; }catch(e){}
+  // first run on this install: if Google already has a backup, offer it instead of overwriting it
+  if(!at && !hold){
+    try{
+      const r = await gtasksCall({action:"getBackup"});
+      if(r && r.ok && r.data){
+        try{ localStorage.setItem("lockin-cloud-hold", Date.now()); }catch(e){}
+        toast("Found your backup", `Lock In has a backup in Google from ${fmtWhen(r.savedAt)}.`, ()=>applyBackup(JSON.parse(r.data)), "Restore");
+        return;
+      }
+    }catch(e){ return; }
+  }
+  if(hold && Date.now() - hold < 3*864e5) return;                  // waiting on you to restore (asks again for 3 days)
+  if(!hasUserData()) return;
+  if(Date.now() - at < 20*3600e3) return;
+  if(hashStr(JSON.stringify(backupData().data)) === last) return;
+  try{ await cloudSave(); }catch(e){}
+  showBackupStatus();
+}
+async function applyBackup(b){
+  if(!b || b.app!=="Lock In" || !b.data) return toast("That backup didn't work", "Try another one.");
+  const when = b.savedAt ? fmtWhen(b.savedAt) : "an earlier backup";
+  if(!confirm(`Restore your Lock In from ${when}?\n\nThis replaces your current schedule, tasks, skills, notes and settings with the ones in the backup.`)) return;
+  const data = {}; for(const k of Object.keys(b.data)) if(k in state && !BACKUP_SKIP.has(k)) data[k] = b.data[k];
+  await new Promise(res=>chrome.storage.local.set(data, res));
+  location.reload();
+}
+async function restoreBackup(file){
+  let b; try{ b = JSON.parse(await file.text()); }catch(e){ return toast("That file didn't work", "Pick a lockin-backup .json file."); }
+  applyBackup(b);
+}
+async function restoreFromGoogle(){
+  if(!state.tasksUrl) return toast("Connect Google sync first", "Settings → Sync → Google sync.");
+  try{
+    const r = await gtasksCall({action:"getBackup"});
+    if(Array.isArray(r.tasks)) return toast("Update your Google script first", "Settings → Sync → Google sync → Copy script, paste it at script.google.com, then Deploy → Manage deployments → ✎ → New version.");
+    if(!r.ok || !r.data) return toast("No backup in Google yet", "Lock In saves one once a day, or click Back up now.");
+    applyBackup(JSON.parse(r.data));
+  }catch(e){ toast("Couldn't reach Google", "Check your internet and try again."); }
+}
+// the weekly schedule (and classes) also lives in sync storage, which is small but survives more
+async function backupSchedToSync(){
+  try{
+    if(!chrome.storage.sync) return;
+    const sched = {templates:state.templates, classes:state.classes, homeBase:state.homeBase, homeDays:state.homeDays, homeOn:state.homeOn, savedAt:Date.now()};
+    if(!Object.keys(state.templates||{}).length) return;          // nothing of yours to keep yet
+    await chrome.storage.sync.set({schedBackup: sched});
+  }catch(e){}
+}
+async function restoreSchedFromSync(){
+  try{
+    if(!chrome.storage.sync || Object.keys(state.templates||{}).length) return false;
+    const {schedBackup:b} = await chrome.storage.sync.get("schedBackup");
+    if(!b || !b.templates || !Object.keys(b.templates).length) return false;
+    state.templates = b.templates; await save("templates");
+    if(b.classes && !state.classes){ state.classes = b.classes; await save("classes"); applyClasses(); }
+    for(const k of ["homeBase","homeDays","homeOn"]) if(b[k]!=null){ state[k] = b[k]; await save(k); }
+    renderAll(); toast("Schedule restored", "Lock In found your saved schedule and put it back.");
+    return true;
+  }catch(e){ return false; }
+}
+function showBackupStatus(){
+  const el = $("backupStatus"); if(!el) return;
+  let at = 0, old = false; try{ at = +localStorage.getItem("lockin-cloud-at") || 0; old = !!localStorage.getItem("lockin-cloud-old"); }catch(e){}
+  el.textContent = !state.tasksUrl ? "Connect Google sync (above) to keep a backup in your Google account."
+    : old ? "Update your Google script to turn on Google backups (Google sync → Copy script → New version)."
+    : at ? `Last saved to Google: ${fmtWhen(at)}` : "Not saved to Google yet.";
+  document.querySelectorAll("#autoBackupSeg [data-ab]").forEach(b=>b.classList.toggle("on", (b.dataset.ab==="on") === (state.autoBackup!==false)));
+}
+$("backupNow").onclick = async ()=>{
+  $("backupNow").disabled = true;
+  let r; try{ r = await cloudSave(); }catch(e){ r = {ok:false, error:"offline"}; }
+  $("backupNow").disabled = false; showBackupStatus();
+  toast(r.ok ? "Backed up to Google" : "Couldn't back up to Google",
+    r.ok ? "Restore it anytime from here." : r.error==="no-google" ? "Connect Google sync first, or download a backup file." : r.error==="old-script" ? "Update your Google script first (Google sync → Copy script → New version)." : "Check your internet and try again.");
+};
+$("restoreGoogle").onclick = restoreFromGoogle;
+$("backupFile").onclick = downloadBackup;
+$("restorePick").onclick = ()=>$("restoreFile").click();
+$("restoreFile").addEventListener("change", e=>{ const f = e.target.files[0]; e.target.value = ""; if(f) restoreBackup(f); });
+$("autoBackupSeg").addEventListener("click", async e=>{ const b = e.target.closest("[data-ab]"); if(!b) return; state.autoBackup = b.dataset.ab==="on"; await save("autoBackup"); showBackupStatus(); });
+
 // ===== Esc closes things =====
 document.addEventListener("keydown", e=>{
   if(e.key!=="Escape") return;
@@ -1660,7 +1988,7 @@ document.addEventListener("keydown", e=>{
   if(!$("lockOverlay").classList.contains("hidden")) closeLock();
 });
 
-// ===== Only clock + search at first. The rest fades in as you scroll down, fully at the bottom — and then stays =====
+// ===== Only clock + search at first. The rest fades in as you scroll down (fully by the space animation) — and then stays =====
 let revealed = false;
 function reveal(){
   if(revealed) return; revealed = true;
@@ -1669,14 +1997,25 @@ function reveal(){
   document.querySelector(".scroll-hint").style.opacity = 0;
   document.body.classList.remove("idle");
 }
+// The fade finishes once the top of the black hole / neutron star card scrolls into view (not at the very bottom),
+// and you can click and edit things well before that.
+function revealAt(){
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  const oc = $("orbitCard");
+  if(oc && oc.offsetParent){
+    const top = oc.getBoundingClientRect().top + window.scrollY;
+    return Math.max(40, Math.min(max, top - window.innerHeight * 0.9));
+  }
+  return max * 0.6;
+}
 function onScroll(){
   if(revealed) return;
-  const max = document.documentElement.scrollHeight - window.innerHeight;
-  const p = max > 0 ? window.scrollY / max : 1;
-  if(p >= 0.985){ reveal(); return; }
-  const o = Math.max(0, Math.min(1, (p - 0.05) / 0.93));
+  const end = revealAt();
+  const p = end > 0 ? window.scrollY / end : 1;
+  if(p >= 0.98){ reveal(); return; }
+  const o = Math.max(0, Math.min(1, (p - 0.04) / 0.94));
   const c = $("content"); c.style.opacity = (o*o*(3-2*o)).toFixed(3);   // smooth ease
-  c.style.pointerEvents = o > 0.6 ? "auto" : "none";
+  c.style.pointerEvents = o > 0.3 ? "auto" : "none";
   document.querySelector(".scroll-hint").style.opacity = Math.max(0, 1 - p*4);
 }
 window.addEventListener("scroll", onScroll, {passive:true});
@@ -1847,7 +2186,7 @@ $("suggestSeg").addEventListener("click", async e=>{
 });
 function updateHistCount(){ const n = (state.searchHist||[]).length; $("histCount").textContent = n ? `${n} saved` : "Empty"; }
 $("clearHist").onclick = async ()=>{ state.searchHist = []; await save("searchHist"); updateHistCount(); closeHist(); };
-function openSettings(section){ if(typeof SettingsUI==="undefined"){ loadExtras().then(()=>openSettings(section)); return; } SettingsUI.build(); applyHoleTheme(); applyShortcutNote(); updateHistCount(); applySuggestToggle(); applyBg(); applyTheme(); applyBlockSettings(); applyHomeSettings(); renderClassRows(); renderCatRows(); $("todoUrl").value = state.todoUrl; $("tasksUrl").value = state.tasksUrl; $("icalUrls").value = state.icalUrls.join("\n"); $("settingsMsg").textContent=""; $("settings").classList.remove("hidden");
+function openSettings(section){ if(typeof SettingsUI==="undefined"){ loadExtras().then(()=>openSettings(section)); return; } SettingsUI.build(); applyHoleTheme(); applyShortcutNote(); updateHistCount(); applySuggestToggle(); applyBg(); applyTheme(); applyBlockSettings(); applyHomeSettings(); showBackupStatus(); renderClassRows(); renderCatRows(); $("todoUrl").value = state.todoUrl; $("tasksUrl").value = state.tasksUrl; $("icalUrls").value = state.icalUrls.join("\n"); $("settingsMsg").textContent=""; $("settings").classList.remove("hidden");
   if(typeof section==="string" && $(section)){                     // jump straight to one setting
     const el = $(section); if(typeof SettingsUI!=="undefined") SettingsUI.reveal(el);
     requestAnimationFrame(()=>{ (el.closest(".set-card") || el).scrollIntoView({block:"start"}); if(el.matches("input,textarea")) el.focus({preventScroll:true}); }); } }
@@ -1900,19 +2239,116 @@ function skillStreak(s){
   while(days.has(ymd(d))){ n++; d.setDate(d.getDate()-1); }
   return n;
 }
+// ===== Reminders: a tab next to Suggestions; today's show up flagged in the Schedule, with a pop-up at their time =====
+function remOccurs(r, dk){
+  if(!r.date || dk < r.date) return false;
+  if(r.repeat==="daily") return true;
+  const [y,m,d] = dk.split("-").map(Number), dow = new Date(y,m-1,d).getDay();
+  if(r.repeat==="weekdays") return dow>=1 && dow<=5;
+  if(r.repeat==="weekly"){ const [a,b,c] = r.date.split("-").map(Number); return new Date(a,b-1,c).getDay()===dow; }
+  return dk===r.date;
+}
+const remDone = (r, dk)=> (r.doneDays||[]).includes(dk);
+function remindersOn(dk){ return (state.reminders||[]).filter(r=>remOccurs(r, dk)); }
+function remWhen(r){
+  const t = r.time ? fmt(hhmmToMin(r.time)) : "";
+  const [y,m,d] = r.date.split("-").map(Number), dt = new Date(y,m-1,d);
+  if(r.repeat==="daily") return "Every day" + (t?` · ${t}`:"");
+  if(r.repeat==="weekdays") return "Weekdays" + (t?` · ${t}`:"");
+  if(r.repeat==="weekly") return "Every " + dt.toLocaleDateString(undefined,{weekday:"long"}) + (t?` · ${t}`:"");
+  const n = Math.round((dt - new Date(logical().date))/864e5);
+  const day = n===0 ? "Today" : n===1 ? "Tomorrow" : dt.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
+  return day + (t?` · ${t}`:"");
+}
+// next day (from today) this reminder happens, for sorting
+function remNext(r){
+  const base = new Date(logical().date);
+  for(let i=0;i<370;i++){ const d = new Date(base); d.setDate(d.getDate()+i); const k = ymd(d); if(remOccurs(r,k) && !(i===0 && remDone(r,k))) return k; }
+  return null;
+}
+function renderReminders(){
+  const dk = logical().dk, list = state.reminders||[];
+  const today = list.filter(r=>remOccurs(r, dk)).sort((a,b)=>(a.time||"99").localeCompare(b.time||"99"));
+  const later = list.filter(r=>!remOccurs(r, dk) && remNext(r)).sort((a,b)=>(remNext(a)+(a.time||"")).localeCompare(remNext(b)+(b.time||"")));
+  const past = list.filter(r=>!remOccurs(r, dk) && !remNext(r));
+  const row = (r, isToday)=>`<li class="rem ${isToday && remDone(r,dk)?"done":""}" data-id="${r.id}">
+      ${isToday ? `<input type="checkbox" ${remDone(r,dk)?"checked":""} title="Done for today">` : `<span class="rem-bell">🔔</span>`}
+      <span class="rem-t">${esc(r.text)}<span class="rem-w">${esc(remWhen(r))}</span></span>
+      <button class="x" title="Delete reminder">✕</button></li>`;
+  let html = "";
+  html += `<h3>Today</h3><ul class="rem-ul">${today.length ? today.map(r=>row(r,true)).join("") : `<li class="muted small">Nothing to remember today.</li>`}</ul>`;
+  if(later.length) html += `<h3>Coming up</h3><ul class="rem-ul">${later.slice(0,20).map(r=>row(r,false)).join("")}</ul>`;
+  if(past.length) html += `<h3>Past</h3><ul class="rem-ul past">${past.slice(-8).map(r=>row(r,false)).join("")}</ul>`;
+  $("remList").innerHTML = html;
+  const open = today.filter(r=>!remDone(r,dk)).length;
+  $("remCount").textContent = open ? open : "";
+}
+$("remForm").addEventListener("submit", async e=>{
+  e.preventDefault();
+  const text = $("remText").value.trim(); if(!text) return $("remText").focus();
+  const date = $("remDate").value || logical().dk;
+  state.reminders = [...(state.reminders||[]), {id:Math.random().toString(36).slice(2), text, date, time:$("remTime").value||"", repeat:$("remRepeat").value, doneDays:[]}];
+  $("remText").value = ""; $("remTime").value = ""; $("remRepeat").value = "none"; $("remDate").value = logical().dk;
+  await save("reminders"); renderReminders(); renderSchedule();
+});
+async function toggleRem(id){
+  const r = (state.reminders||[]).find(x=>x.id===id); if(!r) return;
+  const dk = logical().dk; r.doneDays = r.doneDays||[];
+  r.doneDays = remDone(r,dk) ? r.doneDays.filter(d=>d!==dk) : [...r.doneDays, dk].slice(-60);
+  await save("reminders"); renderReminders(); renderSchedule();
+}
+$("remList").addEventListener("click", async e=>{
+  const li = e.target.closest("li[data-id]"); if(!li) return;
+  if(e.target.matches("input[type=checkbox]")) return toggleRem(li.dataset.id);
+  if(e.target.closest(".x")){
+    const idx = state.reminders.findIndex(x=>x.id===li.dataset.id); if(idx<0) return;
+    const [gone] = state.reminders.splice(idx,1); await save("reminders"); renderReminders(); renderSchedule();
+    toast("Reminder deleted", esc(gone.text), async ()=>{ state.reminders.splice(idx,0,gone); await save("reminders"); renderReminders(); renderSchedule(); });
+  }
+});
+// clicking a flag in the Schedule checks it off
+$("schedule").addEventListener("click", e=>{ const li = e.target.closest("li.rem-line[data-id]"); if(li) toggleRem(li.dataset.id); });
+$("remFlags").addEventListener("click", e=>{ const b = e.target.closest(".rem-flag[data-id]"); if(b) toggleRem(b.dataset.id); });
+
+let skillOpen = null;          // id of the skill whose edit panel is open
+const DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+function skillPanel(s){
+  const base = new Date(logical().date), days = new Set(s.days||[]);
+  const chips = [...Array(7)].map((_,i)=>{ const d = new Date(base); d.setDate(d.getDate()-(6-i)); const k = ymd(d);
+    return `<button type="button" class="sk-day ${days.has(k)?"on":""}" data-day="${k}" title="${d.toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"})}">${i===6?"Today":DOW[d.getDay()]}</button>`; }).join("");
+  const i = state.skills.indexOf(s);
+  return `<div class="sk-edit">
+    <label>Name<input class="sk-name" value="${esc(s.text)}" maxlength="80"></label>
+    <label>Notes <span class="muted">(what to practice, links, goals)</span><textarea class="sk-note" rows="2" placeholder="e.g. 2 practice SAQs from the review book">${esc(s.note||"")}</textarea></label>
+    <div class="sk-label">Days practiced this week <span class="muted">(tap to fix a day you forgot)</span></div>
+    <div class="sk-days">${chips}</div>
+    <div class="sk-actions">
+      <button type="button" class="ghost mini sk-up" ${i===0?"disabled":""}>↑ Move up</button>
+      <button type="button" class="ghost mini sk-down" ${i===state.skills.length-1?"disabled":""}>↓ Move down</button>
+      <span style="flex:1"></span>
+      <button type="button" class="ghost mini sk-del">Remove</button>
+      <button type="button" class="primary mini sk-done">Done</button>
+    </div></div>`;
+}
 function renderSkills(){
   const ae = document.activeElement;
   if(ae && ae.classList && ae.classList.contains("nt") && ae.closest("#skillList")) return;   // renaming — don't redraw under the cursor
+  if(ae && ae.closest && ae.closest(".sk-edit") && /INPUT|TEXTAREA/.test(ae.tagName)) return; // typing in the edit panel
   const {dk} = logical();
   const list = state.skills;
   $("skillList").innerHTML = list.length ? list.map(s=>{
     const on = (s.days||[]).includes(dk), streak = skillStreak(s), total = (s.days||[]).length;
     const meta = streak ? `🔥 ${streak}-day streak · ${total} day${total===1?"":"s"} total` : total ? `${total} day${total===1?"":"s"} practiced` : "Not practiced yet";
-    return `<li class="note skill" data-id="${s.id}">
+    const open = skillOpen===s.id;
+    return `<li class="note skill ${open?"open":""}" data-id="${s.id}">
+      <div class="sk-row">
       <div class="sk"><div class="nt" contenteditable="plaintext-only" spellcheck="true" title="Click to rename">${esc(s.text)}</div>
+        ${s.note && !open ? `<div class="sk-notes">${esc(s.note)}</div>` : ""}
         <div class="meta ${streak>=3?"hot":""}">${meta}</div></div>
       <button class="prac ghost ${on?"on":""}">${on ? "✓ Practiced today" : "Practiced today?"}</button>
-      <button class="x" title="Remove skill">✕</button></li>`;
+      <button class="ed" title="Edit skill" aria-label="Edit skill">✎</button>
+      <button class="x" title="Remove skill">✕</button></div>
+      ${open ? skillPanel(s) : ""}</li>`;
   }).join("") : hint(`Add skills you want to get better at. Tick "Practiced today" whenever you work on one.`, "note-empty");
   const done = list.filter(s=>(s.days||[]).includes(dk)).length;
   $("skillCount").textContent = list.length ? `${done}/${list.length} today` : "";
@@ -1928,7 +2364,17 @@ $("skillList").addEventListener("click", async e=>{
   const s = state.skills.find(x=>x.id===li.dataset.id); if(!s) return;
   const {dk} = logical();
   if(e.target.matches(".prac")){ s.days = s.days||[]; s.days = s.days.includes(dk) ? s.days.filter(d=>d!==dk) : [...s.days, dk]; }
-  else if(e.target.closest(".x")){
+  else if(e.target.closest(".ed")){ skillOpen = skillOpen===s.id ? null : s.id; renderSkills(); if(skillOpen) $("skillList").querySelector(`[data-id="${s.id}"] .sk-name`)?.focus(); return; }
+  else if(e.target.closest(".sk-done")){ skillOpen = null; renderSkills(); return; }
+  else if(e.target.closest(".sk-day")){ const k = e.target.closest(".sk-day").dataset.day; s.days = s.days||[];
+    s.days = s.days.includes(k) ? s.days.filter(d=>d!==k) : [...s.days, k].sort(); }
+  else if(e.target.closest(".sk-up, .sk-down")){
+    const i = state.skills.indexOf(s), j = i + (e.target.closest(".sk-up") ? -1 : 1);
+    if(j<0 || j>=state.skills.length) return;
+    [state.skills[i], state.skills[j]] = [state.skills[j], state.skills[i]];
+  }
+  else if(e.target.closest(".x, .sk-del")){
+    if(skillOpen===s.id) skillOpen = null;
     const idx = state.skills.indexOf(s); state.skills = state.skills.filter(x=>x!==s);
     li.classList.add("leaving"); await save("skills"); setTimeout(renderSkills, 250);
     toast("Skill removed", esc(s.text), async ()=>{ state.skills.splice(Math.min(idx, state.skills.length), 0, s); await save("skills"); renderSkills(); });
@@ -1943,10 +2389,17 @@ $("skillList").addEventListener("focusin", e=>{ const li = e.target.closest(".sk
 $("skillList").addEventListener("input", e=>{
   const li = e.target.closest(".skill"); if(!li) return;
   const s = state.skills.find(x=>x.id===li.dataset.id); if(!s) return;
-  s.text = e.target.innerText.replace(/\n/g," ").trim();
+  if(e.target.classList.contains("sk-name")){ const v = e.target.value.trim(); if(v){ s.text = v; li.querySelector(".nt").textContent = v; } }
+  else if(e.target.classList.contains("sk-note")) s.note = e.target.value.trim();
+  else s.text = e.target.innerText.replace(/\n/g," ").trim();
   clearTimeout(skillSaveTimer); skillSaveTimer = setTimeout(()=>save("skills"), 350);
 });
-$("skillList").addEventListener("keydown", e=>{ if(e.key==="Enter" && e.target.classList.contains("nt")){ e.preventDefault(); e.target.blur(); } });
+$("skillList").addEventListener("keydown", e=>{
+  if(e.key==="Enter" && e.target.classList.contains("nt")){ e.preventDefault(); e.target.blur(); }
+  if(e.key==="Enter" && e.target.classList.contains("sk-note") && !e.isComposing){ e.preventDefault(); listEnter(e.target); return; }
+  if((e.key==="Enter" && e.target.classList.contains("sk-name")) || (e.key==="Escape" && e.target.closest(".sk-edit"))){
+    e.preventDefault(); skillOpen = null; e.target.blur(); clearTimeout(skillSaveTimer); save("skills"); renderSkills(); }
+});
 $("skillList").addEventListener("focusout", async e=>{
   const li = e.target.closest(".skill"); if(!li || !e.target.classList.contains("nt")) return;
   li.classList.remove("editing");
@@ -1972,7 +2425,8 @@ function renderWeek(){
     if(load>0 && (!busiest || load>busiest.load)) busiest = {load, d, tests:tests.length, n:its.length};
     const parts = [tests.length ? `${tests.length} test${tests.length>1?"s":""}` : "", (its.length-tests.length) ? `${its.length-tests.length} due` : "", tasks ? `${tasks} task${tasks>1?"s":""}` : ""].filter(Boolean);
     const tip = its.map(x=>"• "+x.title).join("\n") || "Nothing due";
-    cells.push(`<button class="wk ${lvl} ${i===0?"today":""}" data-k="${k}" title="${esc(tip)}">
+    const glow = Math.min(1, load/9);                                   // busier day → brighter outline glow
+    cells.push(`<button class="wk ${lvl} ${i===0?"today":""} ${glow>=0.85?"packed":""}" data-k="${k}" title="${esc(tip)}" style="--g:${glow.toFixed(2)}">
       <span class="wd">${i===0 ? "Today" : d.toLocaleDateString(undefined,{weekday:"short"})}</span>
       <span class="wn">${d.getDate()}</span>
       <span class="wbar"><i style="width:${Math.min(100, load/8*100)}%"></i></span>
@@ -2037,7 +2491,7 @@ async function syncAll(){
     if(lease && lease.tab!==TAB_ID && lease.until > Date.now()) return;   // another tab is syncing right now
     await store.set("syncLease", {tab:TAB_ID, until:Date.now()+45e3});
   }
-  try{ await Promise.allSettled([syncTodo(false), syncTasks(false), syncCalendar(false), syncDueItems()]); }
+  try{ await Promise.allSettled([syncTodo(false), syncTasks(false), syncCalendar(false), syncDueItems()]); await catchUpDone(); await flushDone(); await flushMoves(); }
   finally{ if(hasChrome) store.set("syncLease", {tab:TAB_ID, until:0}); }
 }
 
@@ -2073,7 +2527,14 @@ async function processCaptures(){
 }
 if(hasChrome && chrome.runtime.onMessage) chrome.runtime.onMessage.addListener(msg=>{
   if(msg && msg.type==="focusTaskBox"){ reveal(); showTab("tasks"); $("taskInput").scrollIntoView({block:"center"}); $("taskInput").focus(); }
+  if(msg && msg.type==="quickBar") openQuickBar();
 });
+// the same floating quick-add bar as on other sites (quickbar.js, loaded the first time it's needed)
+function openQuickBar(){
+  const show = ()=>window.__lockinQuickBar({accent: /^#[0-9a-f]{6}$/i.test(state.accent||"") ? state.accent : getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()});
+  if(window.__lockinQuickBar) return show();
+  const sc = document.createElement("script"); sc.src = "quickbar.js"; sc.onload = show; document.head.appendChild(sc);
+}
 async function applyShortcutNote(){
   try{
     const c = (await chrome.commands.getAll()).find(x=>x.name==="quick-capture");
@@ -2266,7 +2727,7 @@ $("tourNext").onclick = async ()=>{ tourReadRows();
 $("tourBack").onclick = ()=>{ tourReadRows(); tour.step = Math.max(0, tour.step-1); renderTour(); };
 $("tourSkip").onclick = ()=> finishTour(TOUR_STEPS[tour.step]==="done");   // on the last step this is "Start adding instead"
 
-function renderAll(){ renderNow(); renderSchedule(); renderTasks(); renderSkills(); renderUpcoming(); renderNotes(); renderWeek(); renderFocus(); }
+function renderAll(){ renderNow(); renderSchedule(); renderTasks(); renderReminders(); renderSkills(); renderUpcoming(); renderNotes(); renderWeek(); renderFocus(); }
 (async function(){
   await load();
   showHints = !state.hintsSeen;
@@ -2276,7 +2737,7 @@ function renderAll(){ renderNow(); renderSchedule(); renderTasks(); renderSkills
   applyAccent(); applyHoleTheme();                                       // black hole colors from your saved choice
   focusSearch();
   sessionFromStorage(await store.get("session"));
-  applyAccent(); renderAll(); showTab(state.taskTab==="sugg" ? "sugg" : "tasks");
+  applyAccent(); renderAll(); showTab(["sugg","rem"].includes(state.taskTab) ? state.taskTab : "tasks");
   if(!state.setupDone) openTour();                                       // first time ever: the setup tour
   // Everything that isn't needed to type waits until the page is idle (or you start scrolling):
   // syncing with Google, the heading font, the update check.
@@ -2287,6 +2748,7 @@ function renderAll(){ renderNow(); renderSchedule(); renderTasks(); renderSkills
     f.href = "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&display=swap";
     document.head.appendChild(f);
     loadExtras(); checkForUpdate(); syncAll(); processCaptures();
+    restoreSchedFromSync().then(()=>{ backupSchedToSync(); autoBackup(); });
   };
   (window.requestIdleCallback || ((fn)=>setTimeout(fn, 800)))(late, {timeout:1500});
   window.addEventListener("scroll", late, {once:true, passive:true});
@@ -2301,3 +2763,17 @@ function renderAll(){ renderNow(); renderSchedule(); renderTasks(); renderSkills
     renderAll(); syncAll();
   });
 })();
+
+// Full screen for the black hole / neutron star (or your own scene): button in the card's top-left, Esc or the button again to exit
+$("orbitFull").addEventListener("click", e=>{
+  e.stopPropagation();
+  const card = $("orbitCard");
+  if(document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+  else (card.requestFullscreen ? card.requestFullscreen() : Promise.reject()).catch(()=>{});
+});
+document.addEventListener("fullscreenchange", ()=>{
+  const on = document.fullscreenElement === $("orbitCard");
+  $("orbitCard").classList.toggle("is-full", on);
+  $("orbitFull").title = on ? "Exit full screen (Esc)" : "Full screen (Esc to exit)";
+  $("orbitCanvas").title = on ? "" : "Click me";                   // no "Click me" tooltip in full screen
+});

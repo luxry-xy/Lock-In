@@ -1,8 +1,3 @@
-const t = document.getElementById("t"), h = document.getElementById("h");
-t.focus();
-t.addEventListener("keydown", e=>{
-  if(e.key==="Escape") window.close();
-  if(e.key==="Enter" && t.value.trim()){
-    chrome.runtime.sendMessage({type:"capture", text:t.value}, ()=>{ h.innerHTML = '<span class="ok">Added to Lock In ✓</span>'; t.disabled = true; setTimeout(()=>window.close(), 600); });
-  }
-});
+// The fallback quick-add window (for pages extensions can't draw on): just the bar, filling the window.
+chrome.storage.local.get("accent").then(({accent})=>window.__lockinQuickBar({accent, window:true}));
+window.addEventListener("blur", ()=>setTimeout(()=>{ if(!document.hasFocus()) window.close(); }, 150));

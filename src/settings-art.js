@@ -155,6 +155,14 @@ const LOCKIN_ART = (()=>{
       <circle cx="134" cy="80" r="5" fill="none" class="k-ringbg" style="stroke-width:1.5"/>${line(144,77.5,26,.6)}`),
 
     // Lock In and Google, both ways
+    // backup: your schedule copied into a safe file
+    backup: svg(`
+      ${card(18,18,74,76)}${line(28,32,40)}${line(28,44,52,.7)}${line(28,56,46,.7)}${line(28,68,34,.5)}
+      ${arrow(98,124,56)}
+      <path class="k-card" d="M132 22h36l14 14v54a6 6 0 0 1-6 6h-44a6 6 0 0 1-6-6V28a6 6 0 0 1 6-6z"/>
+      <path class="k-line" d="M168 22v14h14" style="fill:none;stroke:currentColor;opacity:.3"/>
+      <path class="k-acc k-hi" d="M155 46l15 6v10c0 9-6.5 15-15 18-8.5-3-15-9-15-18V52z"/>
+      <path class="k-chk" d="M148.5 62l4.5 4.5 9-9.5"/>`),
     gsync: svg(`
       ${card(12,24,62,64)}
       ${check(26,42,5,false)}${line(36,39.5,28)}
