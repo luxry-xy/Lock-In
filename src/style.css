@@ -832,3 +832,13 @@ body.cal-resizing, body.cal-resizing *{cursor:ew-resize !important;user-select:n
 @keyframes wkPulse{50%{box-shadow:0 0 30px 3px color-mix(in srgb, var(--gc) 70%, transparent),
                                   inset 0 0 18px color-mix(in srgb, var(--gc) 20%, transparent)}}
 @media (prefers-reduced-motion: reduce){ .wk.packed{animation:none} }
+/* tour: line icons, chapter breaks in the dots, centered welcome card */
+.g-icon svg{width:21px;height:21px}
+.g-icon{color:var(--accent)}
+.g-dot.g-new{margin-left:5px}
+.g-dot:first-child{margin-left:0}
+.g-tip{border-radius:16px}
+.g-tip.g-center{width:min(420px,90vw);padding:22px 24px 16px}
+.g-tip.g-center .g-arrow{display:none}
+.g-tip.g-center .g-title{font-size:21px}
+.g-tip.g-center .g-text{font-size:14px}
