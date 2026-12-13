@@ -11,11 +11,16 @@ I kept losing track of time after school and ending up studying at 2 AM, so I de
 ## What it does
 
 - **Type a task with a time** like `math hw 5-6` and it lands on your schedule. Tasks without a time fill your next free block.
-- **Coming up:** a month calendar from your Google Calendar. Drag things to another day or stretch them over several.
+- **Coming up:** your Google Calendar as a day, week, month or year. Drag things to another day or stretch them over several.
+- **Study plans** for tests that fit the type of class, with every session on your schedule.
+- **Locked:** a study room that turns your notes into flashcards and questions, and a class's curriculum into notes for every unit.
+- **A schedule that adjusts:** drag any block to move it, and class time shifts around your study sessions.
+- **Study files:** plans you save in a folder (say, from an AI chat) show up in Lock In by themselves.
 - **Reminders** that show up in your schedule and pop up when they're due.
 - **Quick add** from any site with ⌘B / Ctrl+B.
 - **Lock in mode:** a focus timer that can block distracting sites.
-- **Make it yours:** light or dark, any accent color, your own background, and a black hole (or neutron star) you can swap for your own scene.
+- **Make it yours:** move or hide sections, add your own tabs, light or dark, any accent color, your own background, and a black hole (or neutron star) you can swap for your own scene.
+- **Inbox (optional):** your recent emails sorted into groups, read through your own Google script.
 
 ## Install
 
@@ -52,4 +57,4 @@ Shared code is in `src/`, each browser's manifest is in `manifests/`, and the we
 
 ## License
 
-MIT. See `LICENSE`. The Inter font is bundled under the SIL Open Font License (`src/fonts/LICENSE-Inter.txt`).
+MIT. See `LICENSE`. The Inter font is bundled under the SIL Open Font License (`src/fonts/LICENSE-Inter.txt`), and PDF.js (for reading PDFs in Locked) under the Apache License 2.0 (`src/lib/LICENSE-pdfjs.txt`).

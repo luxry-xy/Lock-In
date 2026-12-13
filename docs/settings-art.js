@@ -24,6 +24,15 @@ const LOCKIN_ART = (()=>{
       <rect x="78" y="92" width="44" height="14" rx="7" class="k-line"/>
       <circle class="k-acc k-hi" cx="114" cy="99" r="5.5"/>`),
 
+    // move sections around: one card lifts out of its column and slides to another
+    layout: svg(`
+      <rect class="k-card" x="20" y="10" width="160" height="16" rx="6"/>
+      ${card(20,32,48,70)}${card(76,32,48,32)}${card(76,70,48,32,'opacity=".45" stroke-dasharray="4 3"')}${card(132,32,48,70)}
+      ${line(28,42,30)}${line(28,54,22,.5)}${line(84,42,30)}${line(140,42,30)}${line(140,54,22,.5)}
+      <g transform="translate(112 58) rotate(-6)"><rect class="k-card" x="0" y="0" width="48" height="30" rx="9" style="filter:drop-shadow(0 6px 8px rgba(0,0,0,.35))"/>
+        <rect class="k-acc k-hi" x="8" y="10" width="30" height="5" rx="2.5"/><rect class="k-line" x="8" y="19" width="20" height="5" rx="2.5" opacity=".5"/></g>
+      <path class="k-arrow" d="M102 86q6 6 12 0" fill="none"/>`),
+
     // buttons, checks and highlights change color
     accent: svg(`
       ${card(36,14,104,70,'opacity=".5"')}
@@ -173,6 +182,7 @@ const LOCKIN_ART = (()=>{
       <rect class="k-acc" x="126" y="24" width="62" height="12" rx="9" opacity=".25"/>
       ${[0,1,2].map(r=>[0,1,2,3].map(c=>`<rect class="k-line" x="${133+c*13}" y="${42+r*14}" width="10" height="10" rx="2" opacity=".45"/>`).join("")).join("")}
       <rect class="k-acc" x="146" y="56" width="10" height="10" rx="2"/>`),
+
 
     // other calendars show up in your day
     calendars: svg(`

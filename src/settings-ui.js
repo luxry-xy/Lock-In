@@ -3,7 +3,7 @@
 // every button keeps its id and handler, and nothing extra runs while a new tab is loading.
 const SettingsUI = (()=>{
   const SITE = "https://luxry-xy.github.io/Lock-In/";
-  const TABS = [["look","Look"],["planner","Planner"],["focus","Focus"],["sync","Sync"],["more","More"]];
+  const TABS = [["look","Look"],["layout","Layout"],["planner","Planner"],["focus","Focus"],["sync","Sync"],["more","More"]];
   // match = how the section's heading starts in newtab.html
   const SPEC = [
     {match:"Light or dark", key:"mode", tab:"look", title:"Light or dark",
@@ -17,6 +17,8 @@ const SettingsUI = (()=>{
       desc:"Change the text, clock, background and card colors one at a time."},
     {match:"Background", key:"background", tab:"look", title:"Background",
       desc:"What's behind everything: the art, plain dark, or a picture of your own."},
+    {match:"Layout", key:"layout", tab:"layout", title:"Move things around",
+      desc:"Drag a section to move it to another column. Switch one off to hide it. The arrow on a section hides parts of it, or adds your own tabs to Tasks.", guide:"guide.html#layout"},
     {match:"Got home", key:"home", tab:"planner", title:"Got home at"},
     {match:"Classes", key:"classes", tab:"planner", title:"Classes"},
     {match:"Block types", key:"blocks", tab:"planner", title:"Block types"},
@@ -30,8 +32,10 @@ const SettingsUI = (()=>{
       desc:"Your Coming up list comes from a Google calendar named To-do. Paste its secret link once and it stays in sync.",
       guide:"guide.html#todo", steps:true},
     {key:"gsync", tab:"sync", title:"Google sync", badge:"Optional",
-      desc:"Tasks you add here show up in Google Calendar, checking them off syncs back, and your Google Tasks show up here.",
+      desc:"Tasks you add here show up in Google Calendar, checking them off syncs back, and your Google Tasks show up here. Tick the box to also get an Inbox card for your email.",
       guide:"guide.html#sync"},
+    {key:"files", tab:"sync", title:"Study files", badge:"New",
+      desc:"Plans from a Claude chat (or anywhere) show up in Lock In by themselves: pick the folder they're saved in, or drop a file on the page.", guide:"guide.html#files"},
     {match:"Backup", key:"backup", tab:"sync", title:"Backup",
       desc:"A copy of your schedule and everything else, so you never have to rebuild it from scratch."},
     {match:"Other calendars", key:"calendars", tab:"sync", title:"Other calendars", badge:"Optional",
@@ -57,6 +61,7 @@ const SettingsUI = (()=>{
     if($("themeGrid")) $("themeGrid").before(marker("colors"));
     const gs = $("tasksUrl") && $("tasksUrl").closest("details");
     if(gs) gs.before(marker("gsync"));
+    if($("filesSetup")) $("filesSetup").before(marker("files"));
 
     // header: title, tour buttons, close; then tabs
     const head = document.createElement("div"); head.className = "set-top";
@@ -97,7 +102,7 @@ const SettingsUI = (()=>{
       }
       if(body) body.appendChild(el);
     }
-    panel.sync.appendChild(saveRow); panel.sync.appendChild(msg);
+    panel.sync.appendChild(saveRow); saveRow.appendChild(msg);          // the result shows right next to the button, not hidden at the bottom
     saveRow.classList.add("set-save");
 
     // tidy each card

@@ -5,6 +5,11 @@
 
     <div class="row-c" style="margin-top:6px"><button id="guideBtn" class="primary mini">Show me around</button><button id="rerunTour" class="ghost mini">Run the setup tour again</button></div>
 
+    <h3>Layout</h3>
+    <div id="layoutEd" class="lay-ed"></div>
+    <div class="row-c lay-foot"><span class="small muted">Click the arrow on a section to pick what shows inside it, or add your own tabs to Tasks.</span>
+      <button id="layoutReset" class="ghost mini" style="margin-left:auto">Reset layout</button></div>
+
     <h3>Light or dark</h3>
     <div class="row-c seg wrap" id="modeSeg">
       <button class="ghost mini" data-mode="dark">Dark</button>
@@ -14,6 +19,13 @@
     <div class="small muted">Accent</div>
     <div class="row-c wrap"><div id="swatches" class="swatches"></div>
       <label class="small muted row-c">Custom <input type="color" id="customColor"></label></div>
+    <div class="small muted" style="margin-top:10px">Tab icon</div>
+    <div class="row-c seg wrap fav-row" id="favSeg">
+      <span class="fav-prev" id="favPrev"></span>
+      <button class="ghost mini" data-fav="accent">Match accent</button>
+      <button class="ghost mini" data-fav="#ffffff">White</button>
+      <button class="ghost mini" data-fav="#000000">Black</button>
+      <label class="small muted row-c">Custom <input type="color" id="favColor"></label></div>
     <div class="space-pick" id="spacePick">
       <button class="space-tile" data-space="blackhole" type="button"><svg viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" fill="#0c0a1c"/><circle cx="20" cy="18" r=".9" fill="#d9ccff"/><circle cx="140" cy="24" r=".8" fill="#d9ccff"/><circle cx="130" cy="84" r=".9" fill="#d9ccff"/><circle cx="28" cy="80" r=".7" fill="#d9ccff"/>
 <g transform="rotate(-14 80 52)"><ellipse cx="80" cy="52" rx="58" ry="13" fill="none" stroke="#7a37a8" stroke-width="9" opacity=".7"/><ellipse cx="80" cy="52" rx="48" ry="10" fill="none" stroke="#e070d0" stroke-width="6"/><ellipse cx="80" cy="52" rx="38" ry="8" fill="none" stroke="#ffd2f2" stroke-width="4"/></g>
@@ -229,11 +241,37 @@
       <li>Go to <b>script.google.com</b> → <b>New project</b>. Delete what's there and paste the script <button id="copyScript" class="ghost mini">Copy script</button></li>
       <li>On the left, next to <b>Services</b> click <b>+</b> → pick <b>Google Tasks API</b> → <b>Add</b>.</li>
       <li>Top right: <b>Deploy → New deployment</b> → gear ⚙ → <b>Web app</b>. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. → <b>Deploy</b>.</li>
-      <li>Click <b>Authorize access</b> and pick your account. If it says "Google hasn't verified this app", that's because it's your own script: <b>Advanced → Go to (project name)</b> → <b>Allow</b>.</li>
+      <li>Click <b>Authorize access</b> and pick your account. If it says "Google hasn't verified this app", that's because it's your own script: <b>Advanced → Go to (project name)</b> → <b>Allow</b>. Google also asks about Gmail: the script only ever <b>reads</b> it, and only if you turn on email below.</li>
       <li>Copy the <b>Web app URL</b> (ends in <code>/exec</code>) and paste it here. Keep it private.</li>
     </ol>
     <input id="tasksUrl" style="width:100%;font-size:12px" placeholder="https://script.google.com/macros/s/.../exec">
     </details>
+    <div id="mailSetup" class="gs-mail">
+      <label class="gs-mail-on"><input type="checkbox" id="mailOn"> <span><b>Also check my email</b> <span class="muted">— an Inbox card that sorts your recent emails and tells you what's up</span></span> <span id="mailState" class="pill"></span></label>
+      <div id="mailOpts" hidden>
+        <p class="small muted">The script only <b>reads</b> your recent inbox: it never sends, changes or deletes anything, and it only answers Lock In, which sends a private key that's built into the script you copy.</p>
+        <div class="row-c wrap mail-opts">
+          <label class="small muted row-c">Look back <select id="mailDays"><option value="3">3 days</option><option value="7">7 days</option><option value="14">14 days</option></select></label>
+        </div>
+        <div class="small muted" style="margin-top:10px">Groups <span class="muted">— an email goes in a group when it mentions these words or comes from these senders. Uncheck a group you don't want, or add your own.</span></div>
+        <div id="mailGroupsEd" class="mail-groups-ed"></div>
+        <button id="mailAddGroup" class="ghost mini" style="margin-top:6px">+ Add a group</button>
+      </div>
+      <div id="mailMsg" class="small muted" style="margin-top:8px"></div>
+    </div>
+    <div id="filesSetup">
+      <p class="small">Point Lock In at a folder on your computer, like one a Claude chat saves study plans into. Test plans go to Test prep and your schedule, projects to Projects, task lists to your tasks, and anything else becomes a note. When a file changes, Lock In updates (and keeps what you've checked off). You can also drop a file anywhere on the page.</p>
+      <div class="small muted" id="filesState">No folder yet.</div>
+      <div class="row-c wrap" style="margin-top:8px;gap:8px">
+        <button id="filesPick" class="primary mini">Choose a folder</button>
+        <button id="filesCheck" class="ghost mini" hidden>Check now</button>
+        <button id="filesAdd" class="ghost mini">Add a file</button>
+        <button id="filesCopy" class="ghost mini" title="Paste this into a Claude chat so the files it makes fit Lock In">Copy instructions for Claude</button>
+        <button id="filesOff" class="ghost mini" hidden>Disconnect</button>
+      </div>
+      <input type="file" id="filesInput" accept=".md,.markdown,.txt,.json" multiple hidden>
+      <div id="filesList" class="files-list"></div>
+    </div>
     <h3>Other calendars <span class="muted">— optional, shows today's events in your task list (one iCal link per line)</span></h3>
     <textarea id="icalUrls" rows="3" placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"></textarea>
     <div class="row-c" style="margin-top:10px">

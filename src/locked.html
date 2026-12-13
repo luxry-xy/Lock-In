@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Locked</title>
+<link rel="icon" type="image/svg+xml" href="locked-icon.svg">
+<style>html,body{background:#0f1115}</style>
+<script src="locked-theme.js"></script>
+<link rel="stylesheet" href="locked.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2.5"/></svg><b>Locked</b></div>
+  <nav class="tests" id="tests" aria-label="What you're studying for"></nav>
+  <button type="button" class="navbtn" id="classesBtn" title="Your classes: whole-year curriculum and notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 5.5A2 2 0 0 1 6.5 3.5H19v15H6.5a2 2 0 0 0-2 2z"/><path d="M4.5 20.5v-15M8.5 8h7M8.5 11.5h5"/></svg>Classes</button>
+  <a class="back" id="backLink" href="newtab.html" title="Back to Lock In"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>Lock In</a>
+</header>
+
+<main id="home">
+  <section class="hero-card" id="heroCard"></section>
+
+  <section class="card need" id="needCard" hidden></section>
+
+  <section class="card" id="matCard">
+    <div class="card-h"><h2>Your stuff</h2><span class="muted small" id="matCount"></span></div>
+    <div class="drop" id="drop" tabindex="0">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4"/><path d="M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+      <div><b>Drop worksheets, notes or slides here</b><div class="muted small">PDF, Word, PowerPoint, text, Quizlet export or a photo · or <button type="button" class="link" id="pickFile">pick a file</button></div></div>
+      <input type="file" id="fileIn" multiple hidden accept=".pdf,.docx,.pptx,.txt,.md,.csv,.tsv,.html,.htm,.rtf,image/*">
+    </div>
+    <div class="mat-actions">
+      <button type="button" class="ghost mini" id="pasteBtn"><svg viewBox="0 0 24 24"><path d="M9 4h6v3H9z"/><path d="M9 5.5H6.5A1.5 1.5 0 0 0 5 7v12.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V7a1.5 1.5 0 0 0-1.5-1.5H15"/></svg>Paste notes</button>
+      <button type="button" class="ghost mini" id="fromFiles"><svg viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/></svg>From Lock In study files</button>
+      <button type="button" class="ghost mini" id="aiBtn"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>Make questions with AI</button>
+    </div>
+    <div id="mats"></div>
+  </section>
+
+  <section class="card" id="askCard">
+    <div class="card-h"><h2>How do you want to study?</h2></div>
+    <div id="ask"></div>
+  </section>
+
+  <section class="card" id="techCard">
+    <div class="card-h"><h2>Or pick a technique</h2><button type="button" class="link small" id="whyAll">What do these mean?</button></div>
+    <div class="techs" id="techs"></div>
+  </section>
+
+  <section class="card" id="histCard" hidden>
+    <div class="card-h"><h2>What you've done</h2><span class="muted small" id="histSum"></span></div>
+    <div id="hist"></div>
+  </section>
+</main>
+
+<main id="classes" hidden></main>
+
+<main id="run" hidden></main>
+
+<div class="toast" id="toast" hidden></div>
+<script src="locked-parse.js"></script>
+<script src="locked-course.js"></script>
+<script src="locked-classes.js"></script>
+<script src="locked.js"></script>
+</body>
+</html>

@@ -1,6 +1,9 @@
-// Lock In ↔ Google bridge (Google Tasks + adding to Google Calendar). Runs in YOUR Google account;
-// only someone with the deployment link can use it. Paste into script.google.com, add the
-// "Google Tasks API" service, and deploy as a Web app.
+// Lock In ↔ Google bridge (Google Tasks, adding to Google Calendar, backups and your Inbox).
+// Runs in YOUR Google account; only someone with the deployment link can use it. Paste into
+// script.google.com, add the "Google Tasks API" service, and deploy as a Web app.
+// Email: only reads your recent inbox (never sends, changes or deletes anything), and only when Lock In
+// sends the private key below. Lock In fills the key in when you copy the script from its Settings.
+var MAIL_KEY = '__LOCKIN_MAIL_KEY__';
 function doGet(e) {
   var p = e.parameter || {};
   try {
@@ -120,6 +123,7 @@ function doGet(e) {
 function doPost(e) {
   try {
     var b = JSON.parse((e.postData && e.postData.contents) || '{}');
+    if (b.action === 'getMail') return getMail(b);
     if (b.action === 'saveBackup') {
       var data = String(b.data || ''), props = PropertiesService.getUserProperties();
       if (data.length > 400000) return out({ ok: false, error: 'backup too big' });
@@ -139,6 +143,22 @@ function getBackup() {
   var props = PropertiesService.getUserProperties(), n = Number(props.getProperty('lockinBackupParts') || 0), s = '';
   for (var i = 0; i < n; i++) s += props.getProperty('lockinBackup_' + i) || '';
   return out({ ok: true, savedAt: Number(props.getProperty('lockinBackupAt') || 0), data: s });
+}
+// recent inbox emails, newest first: subject, sender, date, unread, and the start of the text (for the summary)
+function getMail(b) {
+  if (MAIL_KEY.indexOf('__') === 0) return out({ ok: false, error: 'no-key' });
+  if (String(b.key || '') !== MAIL_KEY) return out({ ok: false, error: 'bad-key' });
+  var days = Math.min(30, Math.max(1, Number(b.days) || 7));
+  var threads = GmailApp.search('in:inbox newer_than:' + days + 'd', 0, 40);
+  var promo = {};
+  GmailApp.search('in:inbox newer_than:' + days + 'd (category:promotions OR category:social)', 0, 100).forEach(function (t) { promo[t.getId()] = 1; });
+  var list = threads.map(function (t) {
+    var ms = t.getMessages(), m = ms[ms.length - 1], body = '';
+    try { body = m.getPlainBody().replace(/\s+/g, ' ').slice(0, 1500); } catch (err) {}
+    return { id: t.getId(), subject: t.getFirstMessageSubject() || '(no subject)', from: m.getFrom(),
+             date: m.getDate().getTime(), unread: t.isUnread(), promo: !!promo[t.getId()], body: body };
+  });
+  return out({ ok: true, at: Date.now(), items: list });
 }
 function out(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);

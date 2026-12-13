@@ -92,18 +92,80 @@ const ClockFace = (()=>{
   // so they show up without waiting for ~200 KB of code. Everything under the search bar starts hidden anyway.
   // Then: the full stylesheet and the settings panel (kept out of the page so the first frame has less to build),
   // and once both are in, the code.
+  // Your layout (Settings → Layout): which sections show, and in what order. Saved in localStorage too, so it's
+  // in place before the page shows (no jumping around). app.js calls this again whenever you change it.
+  window.LockInLayout = {
+    DEF: {top:["now","week"], c1:["tasks","skills","focus"], c2:["sched","notes","orbit"], c3:["cal","mail"]},
+    // parts inside a section you can switch off (Settings → Layout → the arrow on a section). [key, name, what to hide]
+    PARTS: {
+      now:   [["now.tip","Study tip","#nowTip"], ["now.next","What's next","#nextUp"], ["now.bar","Progress bar","#nowCard .bar"]],
+      focus: [["focus.stats","Totals","#focusStats"], ["focus.chart","7-day chart","#focusChart"], ["focus.subj","Time per class","#focusSubjects"]],
+      sched: [["sched.flags","Reminder flags","#remFlags"], ["sched.sleep","Sleeping now button","#sleepBtn"]],
+      notes: [["notes.files","Study files","#fileNotes, #filesChip"]],
+      cal:   [["cal.grid","Calendar","#calCard .cal"], ["cal.make","Make a task button","#makeTaskBtn"], ["cal.tests","Tests",""], ["cal.proj","Projects",""], ["cal.clubs","Clubs",""]]
+    },
+    fix(l){                                  // fill in anything missing (new sections land in their usual spot)
+      const D = this.DEF, out = {top:[], c1:[], c2:[], c3:[], hidden:[], tabsOff:[], partsOff:[]};
+      if(!l || typeof l!=="object") l = {};
+      const all = Object.values(D).flat(), used = new Set();
+      for(const z of ["top","c1","c2","c3"]) for(const k of (l[z]||[])){
+        if(!all.includes(k) || used.has(k)) continue;
+        if((z==="top") !== D.top.includes(k)) continue;           // top sections stay on top, cards stay in columns
+        out[z].push(k); used.add(k);
+      }
+      for(const z in D) for(const k of D[z]) if(!used.has(k)) out[z].push(k);
+      out.hidden = (l.hidden||[]).filter(k=>all.includes(k));
+      out.tabsOff = (l.tabsOff||[]).filter(k=>k==="sugg" || k==="rem" || /^s:/.test(k));   // s:… = your own subsections
+      const parts = Object.values(this.PARTS).flat().map(p=>p[0]);
+      out.partsOff = (l.partsOff||[]).filter(k=>parts.includes(k));
+      return out;
+    },
+    apply(l){
+      l = this.fix(l);
+      const main = document.getElementById("mainGrid"); if(!main) return l;
+      const sec = k=>document.querySelector(`[data-sec="${k}"]`);
+      for(const k of l.top){ const el = sec(k); if(el) main.parentNode.insertBefore(el, main); }
+      const widths = {c1:"1fr", c2:"1.05fr", c3:"1fr"}, cols = [];
+      for(const z of ["c1","c2","c3"]){
+        const col = main.querySelector(`[data-col="${z}"]`); if(!col) continue;
+        for(const k of l[z]){ const el = sec(k); if(el) col.appendChild(el); }
+        const shown = l[z].filter(k=>!l.hidden.includes(k)).length;
+        col.style.display = shown ? "" : "none"; if(shown) cols.push(widths[z]);
+      }
+      main.style.setProperty("--cols", cols.join(" ") || "1fr");
+      document.querySelectorAll("[data-sec]").forEach(el=>el.classList.toggle("sec-off", l.hidden.includes(el.dataset.sec)));
+      this.tabs(l);
+      for(const [k,, sel] of Object.values(this.PARTS).flat()) if(sel) document.querySelectorAll(sel).forEach(el=>el.classList.toggle("sec-off", l.partsOff.includes(k)));
+      return l;
+    },
+    tabs(l){                                 // the tabs inside Tasks: hide the switched-off ones (and the whole row if only Today's tasks is left)
+      const all = [...document.querySelectorAll("#taskTabs .tab")];
+      all.forEach(t=>t.classList.toggle("sec-off", l.tabsOff.includes(t.dataset.tab)));
+      const tabs = document.getElementById("taskTabs");
+      if(tabs) tabs.classList.toggle("solo", !all.some(t=>t.dataset.tab!=="tasks" && !t.classList.contains("sec-off")));
+    }
+  };
+  // the tab icon (a star) in the color you picked in Settings → Colors → Tab icon
+  window.LockInFavicon = (c)=>{
+    if(!/^#[0-9a-f]{6}$/i.test(c||"")) return;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="${c}" d="M12 1.8l3.05 6.6 7.15.78-5.33 4.85 1.5 7.07L12 17.5l-6.37 3.6 1.5-7.07L1.8 9.18l7.15-.78z"/></svg>`;
+    let l = document.querySelector('link[rel="icon"]'); if(!l){ l = document.createElement("link"); l.rel = "icon"; document.head.appendChild(l); }
+    l.type = "image/svg+xml"; l.href = "data:image/svg+xml," + encodeURIComponent(svg);
+  };
+  try{ LockInFavicon(localStorage.getItem("lockin-fav")); }catch(e){}
   const loadRest = ()=>{
+    try{ const saved = localStorage.getItem("lockin-layout"); if(saved) LockInLayout.apply(JSON.parse(saved)); }catch(e){}   // page is read by now
     const css = new Promise(res=>{
       const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "style.css";
       l.onload = l.onerror = ()=>{ document.body.classList.add("css-ready"); res(); };
       document.head.appendChild(l);
     });
-    for(const src of ["schedule.js", "ical.js", "app.js"]){ const pl = document.createElement("link"); pl.rel = "preload"; pl.as = "script"; pl.href = src; document.head.appendChild(pl); }
+    for(const src of ["schedule.js", "ical.js", "app.js", "picker.js", "studyfiles.js"]){ const pl = document.createElement("link"); pl.rel = "preload"; pl.as = "script"; pl.href = src; document.head.appendChild(pl); }
     const settings = fetch("settings.html").then(r=>r.text()).then(html=>{
       const slot = document.getElementById("settingsSlot"); if(slot) slot.outerHTML = html;
     }).catch(()=>{});
     Promise.all([css, settings]).then(()=>{
-      for(const src of ["schedule.js", "ical.js", "app.js"]){
+      for(const src of ["schedule.js", "ical.js", "app.js", "picker.js", "studyfiles.js"]){
         const sc = document.createElement("script"); sc.src = src; sc.async = false; document.head.appendChild(sc);
       }
     });

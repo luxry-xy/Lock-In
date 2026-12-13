@@ -186,7 +186,7 @@ async function sessionDone(){
     if(mins > 0.05){ const r = focusLog[k] = focusLog[k] || {m:0, s:{}}; r.m += mins; const sj = s.subject || "Other"; r.s[sj] = (r.s[sj]||0) + mins; }
   }
   await chrome.storage.local.set({focusLog, session:{...s, running:false, remaining:0, segStart:0}});
-  try{ chrome.notifications.create("sessionDone", {type:"basic", iconUrl:"icon128.png", title:"Session done 🎉", message:"Nice work. Take a 5–10 minute break, then lock in again.", priority:2}); }catch(e){}
+  try{ chrome.notifications.create("sessionDone", {type:"basic", iconUrl:"icon128.png", title:"Session done", message:"Nice work. Take a 5–10 minute break, then lock in again.", priority:2}); }catch(e){}
 }
 chrome.alarms.onAlarm.addListener(async a=>{
   if(a.name==="sessionEnd") sessionDone();
@@ -293,7 +293,14 @@ async function scheduleReminders(){
     for(let i=0;i<2;i++){
       const day = new Date(); day.setHours(0,0,0,0); day.setDate(day.getDate()+i); const dk = ymdB(day);
       for(const r of reminders){
-        if(!r.time || !remOccurs(r, dk) || (r.doneDays||[]).includes(dk)) continue;
+        if(!remOccurs(r, dk) || (r.doneDays||[]).includes(dk)) continue;
+        if(r.repeat==="allday"){                              // all day: a nudge about every hour, 8 am (or its time) to 10 pm
+          const [h0,m0] = (r.time || "08:00").split(":").map(Number);
+          for(let h=h0; h<=22; h++){ const when = new Date(day); when.setHours(h, h===h0 ? m0 : 0, 0, 0);
+            if(when.getTime() > now) chrome.alarms.create(`rem:${r.id}:${dk}:${h}`, {when: when.getTime()}); }
+          continue;
+        }
+        if(!r.time) continue;
         const [h,m] = r.time.split(":").map(Number);
         const when = new Date(day); when.setHours(h, m, 0, 0);
         if(when.getTime() > now) chrome.alarms.create(`rem:${r.id}:${dk}`, {when: when.getTime()});
@@ -309,7 +316,9 @@ chrome.alarms.onAlarm.addListener(async a=>{
   const {reminders=[]} = await chrome.storage.local.get("reminders");
   const r = reminders.find(x=>x.id===id);
   if(!r || (r.doneDays||[]).includes(dk)) return;
-  try{ chrome.notifications.create(a.name, {type:"basic", iconUrl:"icon128.png", title:"🔔 Reminder", message:r.text, priority:2}); }catch(e){}
+  const allDay = r.repeat==="allday", nid = allDay ? `rem:${id}:${dk}` : a.name;
+  try{ if(allDay) chrome.notifications.clear(nid);
+    chrome.notifications.create(nid, {type:"basic", iconUrl:"icon128.png", title: allDay ? "Still to do today" : "Reminder", message:r.text + (allDay ? "\nCheck it off in Lock In to stop these." : ""), priority:2}); }catch(e){}
 });
 chrome.storage.onChanged.addListener((ch, area)=>{ if(area==="local" && ch.reminders) scheduleReminders(); });
 chrome.runtime.onStartup.addListener(scheduleReminders);

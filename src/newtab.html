@@ -55,11 +55,11 @@ html.reopening body{visibility:hidden}</style>
       <input type="range" id="homeSlider" min="240" max="1675" step="5" value="960">
     </div>
     <button id="lockBtn" class="primary">Lock in</button>
-    <button id="settingsBtn" class="ghost" title="Settings">⚙︎</button>
+    <button id="settingsBtn" class="ghost icon-only" title="Settings" aria-label="Settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
   </div>
 </div>
 
-<section id="nowCard" class="card now">
+<section id="nowCard" class="card now" data-sec="now">
   <div class="now-label">RIGHT NOW</div>
   <div id="nowTitle" class="now-title">—</div>
   <div id="nowMeta" class="muted"></div>
@@ -68,14 +68,14 @@ html.reopening body{visibility:hidden}</style>
   <div id="nextUp" class="muted small"></div>
 </section>
 
-<section id="weekCard" class="card week-card">
+<section id="weekCard" class="card week-card" data-sec="week">
   <div class="week-head"><h2 style="margin:0">This week</h2><span id="weekNote" class="muted small"></span></div>
   <div id="weekStrip" class="week-strip"></div>
 </section>
 
-<main>
-  <div class="col">
-  <section class="card">
+<main id="mainGrid">
+  <div class="col" data-col="c1">
+  <section class="card" id="tasksCard" data-sec="tasks">
     <div class="tabs" id="taskTabs" role="tablist">
       <button class="tab on" data-tab="tasks" role="tab">Today's tasks <span id="taskCount" class="pill"></span></button>
       <button class="tab" data-tab="sugg" role="tab">Suggestions <span id="suggCount" class="pill"></span></button>
@@ -84,14 +84,17 @@ html.reopening body{visibility:hidden}</style>
     <div id="tabTasks">
     <form id="taskForm" class="taskform">
       <div class="row-c">
-        <input id="taskInput" placeholder='e.g. "math hw 5-6"' title="Type a task. Add a time like 5-6 to put it on your schedule; without a time it goes in your next free block." autocomplete="off">
-        <select id="taskSubject" title="Class (Auto figures it out from what you type)"></select>
-        <input id="taskTime" type="time" title="Start time (optional). Fills in by itself if you type a time like 5-6. Leave it blank to go in your next free block.">
-      </div>
-      <div class="row-c">
-        <input id="taskDesc" placeholder="Description (optional): chapters, what to bring, notes…" autocomplete="off">
+        <input id="taskInput" placeholder='Add a task… e.g. "math hw 5-6"' title="Type a task. Add a time like 5-6 to put it on your schedule; without a time it goes in your next free block." autocomplete="off">
         <button class="primary">Add</button>
       </div>
+      <!-- only shows while you're adding a task -->
+      <div class="task-more" id="taskMore"><div>
+        <select id="taskSubject" title="Class (Auto figures it out from what you type)"></select>
+        <span class="t-range" title="Start and end time (optional). Fills in by itself if you type a time like 5-6. Leave blank to go in your next free block.">
+          <input id="taskTime" type="time" aria-label="Start time"><span class="muted">→</span><input id="taskEnd" type="time" aria-label="End time" data-from="#taskTime">
+        </span>
+        <input id="taskDesc" placeholder="Description (optional)" autocomplete="off">
+      </div></div>
       <div id="taskHint" class="small muted"></div>
     </form>
     <ul id="taskList" class="tasks"></ul>
@@ -111,7 +114,7 @@ html.reopening body{visibility:hidden}</style>
           <input id="remDate" type="date" title="Which day">
           <input id="remTime" type="time" title="Time (optional). You'll get a pop-up then, and it shows at that spot in your schedule.">
           <select id="remRepeat" title="Repeat">
-            <option value="none">Once</option><option value="daily">Every day</option>
+            <option value="allday">All day</option><option value="daily">Every day</option>
             <option value="weekdays">Weekdays</option><option value="weekly">Every week</option>
           </select>
           <button class="primary">Add</button>
@@ -119,9 +122,10 @@ html.reopening body{visibility:hidden}</style>
       </form>
       <div id="remList"></div>
     </div>
+    <div id="tabSubs" class="hidden"></div>
 
   </section>
-    <section class="card skills-card">
+    <section class="card skills-card" data-sec="skills">
       <h2>Skills to work on <span id="skillCount" class="pill"></span></h2>
       <form id="skillForm" class="note-form">
         <input id="skillInput" placeholder="e.g. essay intros, mental math, public speaking" autocomplete="off">
@@ -129,7 +133,7 @@ html.reopening body{visibility:hidden}</style>
       </form>
       <ul id="skillList" class="note-list"></ul>
     </section>
-    <section class="card focus-card">
+    <section class="card focus-card" data-sec="focus">
       <h2>Focus <span id="focusStreak" class="pill"></span></h2>
       <div id="focusStats" class="stats"></div>
       <div id="focusChart" class="fchart"></div>
@@ -137,10 +141,10 @@ html.reopening body{visibility:hidden}</style>
     </section>
   </div>
 
-  <div class="col">
-  <section class="card sched-card">
+  <div class="col" data-col="c2">
+  <section class="card sched-card" data-sec="sched">
     <h2>Schedule <span id="dayName" class="pill"></span>
-      <button id="editBtn" class="ghost mini">✎ Edit</button></h2>
+      <button id="editBtn" class="icon-btn" title="Edit schedule" aria-label="Edit schedule"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></h2>
     <div id="remFlags"></div>
     <ul id="schedule" class="schedule"></ul>
     <div id="editor" class="hidden">
@@ -150,28 +154,32 @@ html.reopening body{visibility:hidden}</style>
       <div class="row-c wrap" style="margin-top:12px">
         <button id="saveToday" class="primary mini">Save for today</button>
         <button id="saveWeekly" class="ghost mini">Save for every …</button>
+        <button id="saveGroup" class="ghost mini">Save for all weekdays</button>
         <button id="saveAll" class="ghost mini">Save for all days</button>
         <button id="resetDay" class="ghost mini">Clear</button>
         <button id="cancelEdit" class="ghost mini">Cancel</button>
       </div>
     </div>
-    <button id="sleepBtn" class="sleep-btn">🌙 Sleeping now</button>
+    <button id="sleepBtn" class="sleep-btn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg> Sleeping now</button>
   </section>
-    <section class="card notes-card">
+    <section class="card notes-card" data-sec="notes">
       <h2>Notes <span id="notesCount" class="pill"></span></h2>
       <form id="noteForm" class="note-form">
         <textarea id="noteInput" rows="1" placeholder="Write a note… Enter for a bullet, Enter twice to add" spellcheck="true"></textarea>
         <button class="primary">Add</button>
       </form>
       <ul id="noteList" class="note-list"></ul>
+      <button id="filesChip" class="files-chip" hidden>Allow Lock In to read your study folder</button>
+      <div id="fileNotes" class="file-notes"></div>
     </section>
     <!-- Black hole / neutron star: an animated pixel-art scene that fills the space under Notes (orbit.js). Settings → Look. -->
-    <section class="card orbit-card" id="orbitCard"><canvas id="orbitCanvas" aria-hidden="true"></canvas>
+    <section class="card orbit-card" id="orbitCard" data-sec="orbit"><canvas id="orbitCanvas" aria-hidden="true"></canvas>
       <button id="orbitFull" class="orbit-full" type="button" title="Full screen (Esc to exit)" aria-label="Full screen"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="of-in" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="of-out" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
       <img id="sceneImg" class="scene-media" alt=""><video id="sceneVid" class="scene-media" muted loop playsinline autoplay></video><div id="sceneTint" class="scene-tint"></div></section>
   </div>
 
-  <section class="card">
+  <div class="col" data-col="c3">
+  <section class="card cal-card" id="calCard" data-sec="cal">
     <h2>Coming up <span class="pill">To-do</span></h2>
     <div class="cal">
       <div class="cal-head">
@@ -182,12 +190,22 @@ html.reopening body{visibility:hidden}</style>
           <button id="calNext" class="ghost mini" title="Next month">›</button>
         </div>
       </div>
+      <div class="cal-modes" id="calModes" role="tablist" aria-label="Calendar view">
+        <button type="button" role="tab" data-mode="day">Day</button><button type="button" role="tab" data-mode="week">Week</button><button type="button" role="tab" data-mode="month">Month</button><button type="button" role="tab" data-mode="year">Year</button>
+      </div>
       <div id="calGrid" class="cal-grid" title="Scroll here to change months"></div>
       <div id="calDay" class="cal-day"></div>
     </div>
     <div id="calStatus" class="muted small"></div>
     <button id="makeTaskBtn" class="make-task" type="button"><span class="mt-plus">+</span> Make a task</button>
+    <div id="prepBox"></div>
   </section>
+  <section class="card mail-card" id="mailCard" data-sec="mail">
+    <h2>Inbox <span class="pill" id="mailPill"></span>
+      <button id="mailRefresh" class="icon-btn" title="Check now" aria-label="Check email now"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></button></h2>
+    <div id="mailBody"></div>
+  </section>
+  </div>
 </main>
 </div>
 
@@ -216,10 +234,10 @@ html.reopening body{visibility:hidden}</style>
   <div class="lock-set" id="lockSet">
     <div class="lock-panel">
       <div class="lp-title">Lock in settings</div>
-      <button id="lockFull" class="ghost mini" style="margin-bottom:10px">⛶ Full screen on / off</button>
+      <button id="lockFull" class="ghost mini" style="margin-bottom:10px"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg> Full screen on / off</button>
       <label class="small muted lp-row"><span class="lp-lbl">Text</span><input type="range" id="textSlider" min="30" max="100" step="5"><span id="textVal" class="lp-val"></span></label>
     </div>
-    <button class="lock-gear" title="Lock in settings" aria-label="Lock in settings">⚙︎</button>
+    <button class="lock-gear" title="Lock in settings" aria-label="Lock in settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
   </div>
 </div>
 
@@ -252,7 +270,7 @@ html.reopening body{visibility:hidden}</style>
     <ul id="checkList" class="check-list"></ul>
     <div id="checkTomorrow" class="tip"></div>
     <div class="row-c" style="margin-top:14px">
-      <button id="checkSave" class="primary">Save &amp; good night 🌙</button>
+      <button id="checkSave" class="primary"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg> Save &amp; good night</button>
       <button id="checkSkip" class="ghost">Skip</button>
     </div>
   </div>
