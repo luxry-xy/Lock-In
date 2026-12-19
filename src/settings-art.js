@@ -84,6 +84,15 @@ const LOCKIN_ART = (()=>{
       <rect x="98" y="30" width="4" height="66" class="k-txtf"/>
       <circle cx="100" cy="63" r="6" class="k-card"/>`),
 
+    // your own fonts: a big "Aa" in your heading font, with a subheading and body lines under it
+    fonts: svg(`
+      ${card(18,12,164,90)}
+      <text x="34" y="62" style="font-family:var(--font-head);font-weight:700;font-size:40px;fill:var(--text)">Aa</text>
+      <text x="96" y="40" style="font-family:var(--font-sub);font-weight:600;font-size:12px;fill:var(--muted)">Subheading</text>
+      ${line(96,50,70)}${line(96,60,56,.6)}
+      ${line(34,78,132,.8)}${line(34,88,96,.5)}
+      <rect x="30" y="66" width="52" height="3" rx="1.5" class="k-acc k-hi"/>`),
+
     // got home late? the rest of the day slides over
     home: svg(`
       ${card(14,14,172,84)}

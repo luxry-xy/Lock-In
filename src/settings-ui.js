@@ -17,6 +17,8 @@ const SettingsUI = (()=>{
       desc:"Change the text, clock, background and card colors one at a time."},
     {match:"Background", key:"background", tab:"look", title:"Background",
       desc:"What's behind everything: the art, plain dark, or a picture of your own."},
+    {match:"Fonts", key:"fonts", tab:"look", title:"Fonts", badge:"New",
+      desc:"Pick a font for headings, subheadings and everything else. Choose a ready-made one, type any Google Font or a font on your computer, or upload a font file."},
     {match:"Layout", key:"layout", tab:"layout", title:"Move things around",
       desc:"Drag a section to move it to another column. Switch one off to hide it. The arrow on a section hides parts of it, or adds your own tabs to Tasks.", guide:"guide.html#layout"},
     {match:"Got home", key:"home", tab:"planner", title:"Got home at"},

@@ -162,6 +162,12 @@
         <button class="ghost mini" data-bw="on">Black &amp; white</button></div>
     </div>
     <input type="file" id="wallFile" accept="image/*,.svg" hidden>
+    <h3>Fonts</h3>
+    <div id="fontRows" class="font-rows"></div>
+    <div class="row-c wrap font-foot"><a class="small" href="https://fonts.google.com/" target="_blank" rel="noopener">Find a font on Google Fonts ↗</a>
+      <button id="fontsReset" class="ghost mini" type="button" style="margin-left:auto">Reset fonts</button></div>
+    <div class="small" id="fontMsg" aria-live="polite"></div>
+    <input type="file" id="fontFile" accept=".woff2,.woff,.ttf,.otf,font/woff2,font/woff,font/ttf,font/otf" multiple hidden>
     <h3>Quick add</h3>
     <div class="small muted">Press <b id="capKey">⌘B</b> on any website to add a task without leaving the page. <a href="#" id="capChange">Change the shortcut</a></div>
     <div class="small muted" id="capNote"></div>

@@ -3305,7 +3305,7 @@ $("suggestSeg").addEventListener("click", async e=>{
 });
 function updateHistCount(){ const n = (state.searchHist||[]).length; $("histCount").textContent = n ? `${n} saved` : "Empty"; }
 $("clearHist").onclick = async ()=>{ state.searchHist = []; await save("searchHist"); updateHistCount(); closeHist(); };
-function openSettings(section){ if(typeof SettingsUI==="undefined"){ loadExtras().then(()=>openSettings(section)); return; } SettingsUI.build(); applyHoleTheme(); applyShortcutNote(); updateHistCount(); applySuggestToggle(); applyBg(); applyTheme(); applyBlockSettings(); applyHomeSettings(); showBackupStatus(); renderClassRows(); renderCatRows(); renderLayoutEd(); applyFavicon(); showMailState(); if(typeof StudyFiles!=="undefined") StudyFiles.showState(); $("todoUrl").value = state.todoUrl; $("tasksUrl").value = state.tasksUrl; $("icalUrls").value = state.icalUrls.join("\n"); $("settingsMsg").textContent=""; $("settings").classList.remove("hidden");
+function openSettings(section){ if(typeof SettingsUI==="undefined"){ loadExtras().then(()=>openSettings(section)); return; } SettingsUI.build(); applyHoleTheme(); applyShortcutNote(); updateHistCount(); applySuggestToggle(); applyBg(); applyTheme(); applyBlockSettings(); applyHomeSettings(); showBackupStatus(); renderClassRows(); renderCatRows(); renderLayoutEd(); applyFavicon(); showMailState(); if(typeof StudyFiles!=="undefined") StudyFiles.showState(); if(typeof LockInFontsUI!=="undefined") LockInFontsUI.open(); $("todoUrl").value = state.todoUrl; $("tasksUrl").value = state.tasksUrl; $("icalUrls").value = state.icalUrls.join("\n"); $("settingsMsg").textContent=""; $("settings").classList.remove("hidden");
   if(typeof section==="string" && $(section)){                     // jump straight to one setting
     const el = $(section); if(typeof SettingsUI!=="undefined") SettingsUI.reveal(el);
     requestAnimationFrame(()=>{ (el.closest(".set-card") || el).scrollIntoView({block:"start"}); if(el.matches("input,textarea")) el.focus({preventScroll:true}); }); } }
@@ -3690,7 +3690,7 @@ async function syncAll(){
 let extrasP = null;
 function loadExtras(){
   if(extrasP) return extrasP;
-  extrasP = Promise.all(["orbit.js","scene.js","settings-art.js","settings-ui.js","guide.js","gtasks-script.js"].map(src=>new Promise(res=>{
+  extrasP = Promise.all(["orbit.js","scene.js","settings-art.js","settings-ui.js","fonts-ui.js","guide.js","gtasks-script.js"].map(src=>new Promise(res=>{
     const s = document.createElement("script"); s.src = src; s.async = false; s.onload = s.onerror = res; document.head.appendChild(s);
   }))).then(()=>{ applyHoleTheme(); });
   return extrasP;

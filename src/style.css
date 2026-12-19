@@ -9,7 +9,7 @@
   --acc-line:color-mix(in srgb, var(--accent) 40%, var(--line));
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 "Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:28px 36px 48px;min-height:100vh}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 var(--font-body);padding:28px 36px 48px;min-height:100vh}
 
 h1{font-size:56px;margin:0;font-weight:650;letter-spacing:-1px;white-space:nowrap}
 h2{font-size:15px;margin:0 0 12px;display:flex;align-items:center;gap:8px;font-weight:600}
@@ -157,9 +157,11 @@ body.boot *, body.boot *::before{transition:none!important;animation:none!import
 .search input::placeholder{color:color-mix(in srgb,var(--text) 32%,transparent)}
 .search input:focus{background:color-mix(in srgb,var(--text) 7%,transparent);border-color:color-mix(in srgb,var(--text) 28%,transparent)}
 
-/* Fonts: Plus Jakarta Sans for headings/titles, Inter for everything else */
-:root{--font-head:"Plus Jakarta Sans","Inter",-apple-system,sans-serif}
-h1,h2,h3,.now-title,.now-label,.lock-title,.stats b,summary b{font-family:var(--font-head);letter-spacing:-.01em}
+/* Fonts: Plus Jakarta Sans for headings/titles, Inter for everything else. Settings → Look → Fonts can swap
+   any of the three (fonts.js sets these on <html>); subheadings follow the headings unless you pick their own. */
+:root{--font-head:"Plus Jakarta Sans","Inter",-apple-system,sans-serif;--font-sub:var(--font-head);--font-body:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+h1,h2,.now-title,.lock-title,.stats b{font-family:var(--font-head);letter-spacing:-.01em}
+h3,.now-label,summary b{font-family:var(--font-sub);letter-spacing:-.01em}
 .now-label{letter-spacing:2px}
 .upcoming li > span:nth-child(2){flex:1;min-width:0}
 .schedule .queue{display:flex;align-items:baseline;gap:6px;font-size:12px;color:var(--text);margin-top:4px;font-weight:500;opacity:.9}
@@ -258,7 +260,7 @@ body.no-art .art{display:none}
   background:color-mix(in srgb,var(--card) 96%,transparent);border:1px solid var(--acc-line);box-shadow:0 18px 50px rgba(0,0,0,.55);
   backdrop-filter:blur(12px);transition:opacity .35s ease,transform .45s cubic-bezier(.22,1,.36,1)}
 .toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
-.toast .tt{font-family:var(--font-head);font-weight:600;font-size:14.5px}
+.toast .tt{font-family:var(--font-sub);font-weight:600;font-size:14.5px}
 .toast .ts{font-size:13px;color:var(--muted);margin-top:1px}
 .toast .ts b{color:var(--accent);font-weight:600}
 .toast button{padding:5px 10px;font-size:12.5px}
@@ -418,7 +420,7 @@ body.has-wall .art{display:none}
 .lock-panel{width:300px;padding:14px 16px;border-radius:14px;background:rgba(14,16,23,.88);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(14px);
   text-align:left;opacity:0;transform:translateY(6px);pointer-events:none;transition:opacity .2s, transform .2s}
 .lock-set:hover .lock-panel,.lock-set:focus-within .lock-panel{opacity:1;transform:none;pointer-events:auto}
-.lp-title{font-family:var(--font-head);font-weight:600;font-size:14px;margin-bottom:10px}
+.lp-title{font-family:var(--font-sub);font-weight:600;font-size:14px;margin-bottom:10px}
 .lp-row{display:flex;align-items:center;gap:10px}
 .lp-row input{flex:1;accent-color:var(--accent)}
 
@@ -509,7 +511,7 @@ main .orbit-card:hover{transform:none}
 .g-tip:not(.g-moving) .g-icon{animation:gBounce .55s cubic-bezier(.34,1.6,.64,1) 1}
 @keyframes gBounce{0%{transform:scale(.6) rotate(-12deg)}100%{transform:none}}
 .g-step{font-size:10.5px;letter-spacing:1.2px;text-transform:uppercase;color:var(--accent);font-weight:700}
-.g-title{margin:2px 0 0;font-size:16px;color:var(--text);font-family:var(--font-head)}
+.g-title{margin:2px 0 0;font-size:16px;color:var(--text);font-family:var(--font-sub)}
 .g-text{margin:10px 0 12px;font-size:13.5px;color:var(--muted);line-height:1.55}
 .g-nav{display:flex;align-items:center;gap:6px}
 .g-nav .g-next{transition:transform .15s}
@@ -654,7 +656,7 @@ html.light #search::selection{background:color-mix(in srgb, color-mix(in srgb, v
 .tp-tag{font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--acc-soft);color:var(--accent)}
 .tp-tag.soft{background:color-mix(in srgb,var(--text) 7%,transparent);color:var(--muted)}
 .tp-tag.test{background:color-mix(in srgb,var(--cal-bad) 18%,var(--card));color:var(--cal-bad)}
-.tp-title{font-family:var(--font-head);font-size:16px;font-weight:700;line-height:1.3;color:var(--text)}
+.tp-title{font-family:var(--font-sub);font-size:16px;font-weight:700;line-height:1.3;color:var(--text)}
 .tp-due{display:flex;gap:7px;align-items:baseline;margin-top:8px;font-size:13px;color:var(--text)}
 .tp-due b{color:var(--accent);font-weight:600;margin-left:4px}
 .tp-due.soon b{color:var(--cal-warn)}
@@ -675,7 +677,7 @@ html.light .task-pop{box-shadow:0 16px 40px rgba(20,24,35,.16)}
 .make-task:hover .mt-plus,.make-task.tp-from .mt-plus{transform:rotate(90deg)}
 .make-task.tp-from{box-shadow:none;border-color:var(--accent)}
 .make-pop{width:min(320px,90vw);display:flex;flex-direction:column;gap:9px}
-.tp-head{font-family:var(--font-head);font-weight:700;font-size:15px;color:var(--text)}
+.tp-head{font-family:var(--font-sub);font-weight:700;font-size:15px;color:var(--text)}
 .make-pop input,.make-pop textarea{width:100%;box-sizing:border-box;font:inherit;font-size:13.5px}
 .mp-title{font-size:15px !important;font-weight:600}
 .mp-row{display:flex;gap:8px}
@@ -1174,7 +1176,7 @@ html.light .ev-strong{color:#15803d}html.light .ev-some{color:#a16207}
 .g-tip:not(.g-moving) .g-icon{animation:gBounce .55s cubic-bezier(.34,1.6,.64,1) 1}
 @keyframes gBounce{0%{transform:scale(.6) rotate(-12deg)}100%{transform:none}}
 .g-step{font-size:10.5px;letter-spacing:1.2px;text-transform:uppercase;color:var(--accent);font-weight:700}
-.g-title{margin:2px 0 0;font-size:16px;color:var(--text);font-family:var(--font-head)}
+.g-title{margin:2px 0 0;font-size:16px;color:var(--text);font-family:var(--font-sub)}
 .g-text{margin:10px 0 12px;font-size:13.5px;color:var(--muted);line-height:1.55}
 .g-nav{display:flex;align-items:center;gap:6px}
 .g-nav .g-next{transition:transform .15s}
@@ -1619,3 +1621,21 @@ html.light .schedule .queue{color:var(--text)}
 .schedule li.drop-top::after{top:-1px}
 .schedule li.drop-bot::after{bottom:-1px}
 html.light .schedule li .w2.nt{color:var(--muted)}
+
+/* Settings → Look → Fonts */
+.font-rows{display:flex;flex-direction:column;gap:10px}
+.font-row{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:color-mix(in srgb,var(--card) 70%,transparent);display:flex;flex-direction:column;gap:8px}
+.fr-top{display:flex;align-items:center;gap:10px}
+.fr-label{font-size:12.5px;color:var(--muted);font-weight:600;min-width:96px}
+.fr-pick{margin-left:auto;min-width:0;max-width:62%;padding:6px 8px;font-size:13px}
+.fr-type{display:flex;gap:6px;align-items:center}
+.fr-type[hidden]{display:none}
+.fr-type input{flex:1;min-width:0;padding:6px 9px;font-size:13px}
+.fr-sample{color:var(--text);line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fr-head{font-size:22px;font-weight:700;letter-spacing:-.01em}
+.fr-sub{font-size:15px;font-weight:600;color:var(--muted)}
+.fr-body{font-size:14px}
+.font-foot a{color:var(--accent);text-decoration:none;font-weight:600}
+.font-foot a:hover{text-decoration:underline}
+#fontMsg{color:var(--muted)} #fontMsg.bad{color:var(--bad)}
+#fontMsg:empty{display:none}
