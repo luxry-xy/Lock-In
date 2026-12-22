@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Lock In</title>
+<meta name="description" content="Your Lock In planner on your phone.">
+<!-- No web manifest on purpose: without one, iPhone saves the exact link you opened (with your setup code in it) as the
+     app icon, so the Home Screen app is already linked the first time you open it. -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lock In">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#0f1115">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/svg+xml" href="../star.svg">
+<link rel="stylesheet" href="phone.css">
+</head>
+<body>
+<div id="bar"></div>
+<main id="view" tabindex="-1"></main>
+<nav id="tabs" hidden aria-label="Sections">
+  <button data-tab="today"><svg viewBox="0 0 24 24"><path d="M12 3.6l2.5 5.4 5.9.7-4.4 4 1.2 5.8L12 16.6l-5.2 2.9L8 13.7l-4.4-4 5.9-.7z"/></svg><span>Today</span></button>
+  <button data-tab="sched"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Schedule</span></button>
+  <button id="addBtn" aria-label="Add something"><svg viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></svg></button>
+  <button data-tab="cal"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span>Calendar</span></button>
+  <button data-tab="notes"><svg viewBox="0 0 24 24"><path d="M6 4h12a1.5 1.5 0 0 1 1.5 1.5V15L15 19.5H6A1.5 1.5 0 0 1 4.5 18V5.5A1.5 1.5 0 0 1 6 4z"/><path d="M8.5 9h7M8.5 12.5h5"/></svg><span>Notes</span></button>
+</nav>
+<div id="shade" hidden></div>
+<section id="sheet" role="dialog" aria-modal="true" hidden></section>
+<section id="session" hidden></section>
+<div id="toast" role="status"></div>
+<script src="../clockface.js"></script>
+<script src="phone.js"></script>
+</body>
+</html>
