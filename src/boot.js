@@ -92,15 +92,27 @@ const ClockFace = (()=>{
   // so they show up without waiting for ~200 KB of code. Everything under the search bar starts hidden anyway.
   // Then: the full stylesheet and the settings panel (kept out of the page so the first frame has less to build),
   // and once both are in, the code.
+  // Default or Advanced (the switch at the top of Settings). Default shows the basics; Advanced shows everything.
+  // It only decides what's on screen: nothing is deleted, no setting changes, and syncing, backups and reviews keep going.
+  // <html class="simple"> = Default. style.css and locked.css hide the extra buttons, SIMPLE below hides whole sections.
+  // Kept in localStorage too (like the layout), so it's right before the page shows. app.js has the rest (setMode).
+  window.LockInMode = {
+    isSimple(){ try{ return localStorage.getItem("lockin-mode")!=="advanced"; }catch(e){ return true; } },
+    set(m){ try{ localStorage.setItem("lockin-mode", m==="advanced" ? "advanced" : "default"); }catch(e){} this.mark(); },
+    mark(){ document.documentElement.classList.toggle("simple", this.isSimple()); },
+    // what Default leaves out, on top of whatever you switched off yourself in Settings → Layout (same names)
+    SIMPLE: {hidden:["week","skills","focus","mail"], partsOff:["now.tip","sched.days","sched.sleep","notes.files","cal.clubs"]}
+  };
+  LockInMode.mark();
   // Your layout (Settings → Layout): which sections show, and in what order. Saved in localStorage too, so it's
   // in place before the page shows (no jumping around). app.js calls this again whenever you change it.
   window.LockInLayout = {
     DEF: {top:["now","week"], c1:["tasks","skills","focus"], c2:["sched","notes","orbit"], c3:["cal","mail"]},
     // parts inside a section you can switch off (Settings → Layout → the arrow on a section). [key, name, what to hide]
     PARTS: {
-      now:   [["now.tip","Study tip","#nowTip"], ["now.next","What's next","#nextUp"], ["now.bar","Progress bar","#nowCard .bar"]],
+      now:   [["now.tip","Study tip","#nowTip"], ["now.start","First step and Just 5 min","#nowStart"], ["now.next","What's next","#nextUp"], ["now.bar","Progress bar","#nowCard .bar"]],
       focus: [["focus.stats","Totals","#focusStats"], ["focus.chart","7-day chart","#focusChart"], ["focus.subj","Time per class","#focusSubjects"]],
-      sched: [["sched.flags","Reminder flags","#remFlags"], ["sched.sleep","Sleeping now button","#sleepBtn"]],
+      sched: [["sched.days","Upcoming days","#schedDays"], ["sched.flags","Reminder flags","#remFlags"], ["sched.sleep","Sleeping now button","#sleepBtn"]],
       notes: [["notes.files","Study files","#fileNotes, #filesChip"]],
       cal:   [["cal.grid","Calendar","#calCard .cal"], ["cal.make","Make a task button","#makeTaskBtn"], ["cal.tests","Tests",""], ["cal.proj","Projects",""], ["cal.clubs","Clubs",""]]
     },
@@ -120,9 +132,17 @@ const ClockFace = (()=>{
       out.partsOff = (l.partsOff||[]).filter(k=>parts.includes(k));
       return out;
     },
+    // what's really on screen: your layout, minus what Default mode leaves out. Only for showing things, never save this one.
+    shown(l){
+      l = this.fix(l); if(!LockInMode.isSimple()) return l;
+      const S = LockInMode.SIMPLE;
+      // the left column is only Tasks in Default, so Notes goes under it (unless you moved Notes yourself) and the columns come out even
+      if(l.c2.includes("notes") && l.c1.includes("tasks")){ l.c2 = l.c2.filter(k=>k!=="notes"); l.c1.splice(l.c1.indexOf("tasks")+1, 0, "notes"); }
+      return {...l, hidden:[...new Set([...l.hidden, ...S.hidden])], partsOff:[...new Set([...l.partsOff, ...S.partsOff])]};
+    },
     apply(l){
-      l = this.fix(l);
-      const main = document.getElementById("mainGrid"); if(!main) return l;
+      const own = this.fix(l); l = this.shown(own);
+      const main = document.getElementById("mainGrid"); if(!main) return own;
       const sec = k=>document.querySelector(`[data-sec="${k}"]`);
       for(const k of l.top){ const el = sec(k); if(el) main.parentNode.insertBefore(el, main); }
       const widths = {c1:"1fr", c2:"1.05fr", c3:"1fr"}, cols = [];
@@ -136,7 +156,7 @@ const ClockFace = (()=>{
       document.querySelectorAll("[data-sec]").forEach(el=>el.classList.toggle("sec-off", l.hidden.includes(el.dataset.sec)));
       this.tabs(l);
       for(const [k,, sel] of Object.values(this.PARTS).flat()) if(sel) document.querySelectorAll(sel).forEach(el=>el.classList.toggle("sec-off", l.partsOff.includes(k)));
-      return l;
+      return own;
     },
     tabs(l){                                 // the tabs inside Tasks: hide the switched-off ones (and the whole row if only Today's tasks is left)
       const all = [...document.querySelectorAll("#taskTabs .tab")];
@@ -154,24 +174,48 @@ const ClockFace = (()=>{
   };
   try{ LockInFavicon(localStorage.getItem("lockin-fav")); }catch(e){}
   const loadRest = ()=>{
-    try{ const saved = localStorage.getItem("lockin-layout"); if(saved) LockInLayout.apply(JSON.parse(saved)); }catch(e){}   // page is read by now
+    try{ const saved = localStorage.getItem("lockin-layout"); if(saved || LockInMode.isSimple()) LockInLayout.apply(JSON.parse(saved || "null")); }catch(e){}   // page is read by now
     const css = new Promise(res=>{
       const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "style.css";
       l.onload = l.onerror = ()=>{ document.body.classList.add("css-ready"); res(); };
       document.head.appendChild(l);
     });
-    for(const src of ["schedule.js", "ical.js", "app.js", "picker.js", "studyfiles.js"]){ const pl = document.createElement("link"); pl.rel = "preload"; pl.as = "script"; pl.href = src; document.head.appendChild(pl); }
+    for(const src of ["schedule.js", "ical.js", "plus.js", "start.js", "app.js", "picker.js", "studyfiles.js"]){ const pl = document.createElement("link"); pl.rel = "preload"; pl.as = "script"; pl.href = src; document.head.appendChild(pl); }
     const settings = fetch("settings.html").then(r=>r.text()).then(html=>{
       const slot = document.getElementById("settingsSlot"); if(slot) slot.outerHTML = html;
     }).catch(()=>{});
     Promise.all([css, settings]).then(()=>{
-      for(const src of ["schedule.js", "ical.js", "app.js", "picker.js", "studyfiles.js"]){
+      for(const src of ["schedule.js", "ical.js", "plus.js", "start.js", "app.js", "picker.js", "studyfiles.js"]){
         const sc = document.createElement("script"); sc.src = src; sc.async = false; document.head.appendChild(sc);
       }
     });
   };
+  // Opera only (the other browsers handle new tabs themselves): Opera can leave the cursor in the address bar on a new tab. If this brand-new tab didn't get
+  // the cursor, the background swaps in a fresh Lock In tab (which does) and closes this one, so there's no point
+  // loading the rest here. Checked after the first frame (and once more a moment later, in case Opera grabs the
+  // cursor late), so it costs nothing.
+  const fd = {};
+  const newNav = (()=>{ try{ return (performance.getEntriesByType("navigation")[0] || {}).type==="navigate"; }catch(e){ return false; } })();
+  const ownsNewTab = (()=>{ try{ return !!(chrome.runtime.getManifest().chrome_url_overrides || {}).newtab; }catch(e){ return true; } })();
+  const askFocus = (k)=>new Promise(res=>{
+    if(ownsNewTab) return res(false);
+    try{
+      const has = document.hasFocus(); fd["f"+k] = has ? 1 : 0;
+      if(!newNav || has || document.visibilityState!=="visible" || !(window.chrome && chrome.runtime && chrome.runtime.sendMessage)) return res(false);
+      const t = setTimeout(()=>res(false), 2500);
+      chrome.runtime.sendMessage({type:"needFocus"}, r=>{ void chrome.runtime.lastError; clearTimeout(t); fd["why"+k] = (r && r.why) || "?"; res(!!(r && r.moved)); });
+    }catch(e){ res(false); }
+  });
+  const needFocus = ()=>askFocus(0).then(moved=>{
+    if(!moved && newNav){
+      let typed = false;
+      document.addEventListener("input", e=>{ if(e.target && e.target.id==="search") typed = true; }, {capture:true, once:true});
+      setTimeout(()=>{ if(!typed) askFocus(1); }, 700);
+    }
+    return moved;
+  });
   const afterPaint = ()=>{
-    const go2 = ()=>requestAnimationFrame(()=>setTimeout(loadRest, 0));
+    const go2 = ()=>requestAnimationFrame(()=>setTimeout(()=>needFocus().then(moved=>{ if(!moved) loadRest(); }), 0));
     if(waitForSkip) waitForSkip.then(skip=>{ if(!skip) go2(); });           // being closed? don't bother loading
     else go2();
   };

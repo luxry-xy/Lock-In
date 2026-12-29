@@ -9,7 +9,7 @@
 <script src="fonts.js"></script>
 <!-- Just what the first frame needs (background, art, clock, search bar), made from style.css by tools/critical_css.py.
      boot.js loads the full style.css right after the first frame; until then everything below the search bar stays hidden. -->
-<style id="firstFrameCss">@font-face{font-family:"Inter";src:url(fonts/Inter-Regular.woff) format("woff");font-weight:400;font-display:swap}@font-face{font-family:"Inter";src:url(fonts/Inter-Medium.woff) format("woff");font-weight:500;font-display:swap}@font-face{font-family:"Inter";src:url(fonts/Inter-SemiBold.woff) format("woff");font-weight:600;font-display:swap}@font-face{font-family:"Inter";src:url(fonts/Inter-Bold.woff) format("woff");font-weight:700;font-display:swap}:root{--bg:#0f1115; --card:#171a21; --line:#262a33; --text:#e8eaf0; --muted:#8b91a1;
+<style id="firstFrameCss">html,body{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}@font-face{font-family:"Inter";src:url(fonts/Inter-Regular.woff) format("woff");font-weight:400;font-display:swap}@font-face{font-family:"Inter";src:url(fonts/Inter-Medium.woff) format("woff");font-weight:500;font-display:swap}@font-face{font-family:"Inter";src:url(fonts/Inter-SemiBold.woff) format("woff");font-weight:600;font-display:swap}@font-face{font-family:"Inter";src:url(fonts/Inter-Bold.woff) format("woff");font-weight:700;font-display:swap}:root{--bg:#0f1115; --card:#171a21; --line:#262a33; --text:#e8eaf0; --muted:#8b91a1;
   --accent:#7c9cff; --on-accent:#0b0d12; --accent2:#5ee0a8; --warn:#ffb86b; --bad:#ff7b7b;
   --acc-soft:color-mix(in srgb, var(--accent) 16%, var(--card));
   --acc-line:color-mix(in srgb, var(--accent) 40%, var(--line));}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 var(--font-body);padding:28px 36px 48px;min-height:100vh}input{font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:8px 10px;color-scheme:dark}input:focus{outline:none;border-color:var(--accent)}input[type=range]{accent-color:var(--accent);padding:0;border:none;background:none}input[type=color]{width:40px;height:26px;padding:0;border:none;background:none}.hidden{display:none!important}body.boot *,body.boot *::before{transition:none!important;animation:none!important}.hero{height:100vh;margin:-28px -36px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-bottom:8vh;position:relative}.scroll-hint{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);font-size:22px;color:color-mix(in srgb,var(--text) 18%,transparent);transition:opacity .6s}.clock{color:var(--clock,#f4f4f4);height:min(30vh,260px);margin:10px 0 22px;display:flex;align-items:flex-end;gap:14px;
@@ -65,6 +65,8 @@ html.reopening body{visibility:hidden}</style>
   <div id="nowTitle" class="now-title">—</div>
   <div id="nowMeta" class="muted"></div>
   <div class="bar"><div id="nowBar"></div></div>
+  <div id="nowCheck" class="now-check"></div>
+  <div id="nowStart" class="now-start"></div>
   <div id="nowTip" class="tip"></div>
   <div id="nextUp" class="muted small"></div>
 </section>
@@ -73,6 +75,8 @@ html.reopening body{visibility:hidden}</style>
   <div class="week-head"><h2 style="margin:0">This week</h2><span id="weekNote" class="muted small"></span></div>
   <div id="weekStrip" class="week-strip"></div>
 </section>
+
+<section id="recapCard" class="card recap-card" hidden></section>
 
 <main id="mainGrid">
   <div class="col" data-col="c1">
@@ -98,12 +102,14 @@ html.reopening body{visibility:hidden}</style>
       </div></div>
       <div id="taskHint" class="small muted"></div>
     </form>
+    <div id="planLine" class="plan-line" hidden></div>
     <ul id="taskList" class="tasks"></ul>
     <div id="calToday"></div>
     </div>
     <div id="tabSugg" class="hidden">
       <div class="small muted sugg-note">Due in the next 10 days, from your calendar. Add one to today, or pick a time with the clock.</div>
       <div id="recos"></div>
+      <div id="srList" class="sr-list"></div>
       <div class="row-c" style="margin-top:10px"><button id="projBtn" class="ghost mini">+ Break down a project</button><span id="projCount" class="small muted"></span></div>
     </div>
     <div id="tabRem" class="hidden">
@@ -144,9 +150,13 @@ html.reopening body{visibility:hidden}</style>
 
   <div class="col" data-col="c2">
   <section class="card sched-card" data-sec="sched">
-    <h2>Schedule <span id="dayName" class="pill"></span>
-      <button id="editBtn" class="icon-btn" title="Edit schedule" aria-label="Edit schedule"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></h2>
+    <h2>Schedule <span id="dayName" class="pill"></span><button id="schedBack" class="sched-back hidden" title="Back to today">Today</button>
+      <button id="editBtn" class="icon-btn" title="Edit schedule" aria-label="Edit schedule"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
+      <button id="schedFold" class="icon-btn sched-fold" title="Make it shorter" aria-label="Make the schedule shorter" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path class="fo-in" d="M8 4l4 4 4-4M8 20l4-4 4 4"/><path class="fo-out" d="M8 8l4-4 4 4M8 16l4 4 4-4"/></svg></button>
+      <button id="cancelEdit" class="icon-btn sched-x hidden" title="Close without saving" aria-label="Close without saving"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h2>
+    <div id="schedDays" class="sched-days" role="tablist" aria-label="Pick a day to see its schedule"></div>
     <div id="remFlags"></div>
+    <div id="schedSum" class="sched-sum hidden"></div>
     <ul id="schedule" class="schedule"></ul>
     <div id="editor" class="hidden">
       <div class="small muted" id="editNote"></div>
@@ -158,7 +168,6 @@ html.reopening body{visibility:hidden}</style>
         <button id="saveGroup" class="ghost mini">Save for all weekdays</button>
         <button id="saveAll" class="ghost mini">Save for all days</button>
         <button id="resetDay" class="ghost mini">Clear</button>
-        <button id="cancelEdit" class="ghost mini">Cancel</button>
       </div>
     </div>
     <button id="sleepBtn" class="sleep-btn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg> Sleeping now</button>
@@ -175,13 +184,14 @@ html.reopening body{visibility:hidden}</style>
     </section>
     <!-- Black hole / neutron star: an animated pixel-art scene that fills the space under Notes (orbit.js). Settings → Look. -->
     <section class="card orbit-card" id="orbitCard" data-sec="orbit"><canvas id="orbitCanvas" aria-hidden="true"></canvas>
+      <div class="art-bar orbit-bar"><span class="art-time" id="orbitTime" hidden></span><button id="orbitBack" class="art-back" type="button"></button></div>
       <button id="orbitFull" class="orbit-full" type="button" title="Full screen (Esc to exit)" aria-label="Full screen"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="of-in" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="of-out" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
       <img id="sceneImg" class="scene-media" alt=""><video id="sceneVid" class="scene-media" muted loop playsinline autoplay></video><div id="sceneTint" class="scene-tint"></div></section>
   </div>
 
   <div class="col" data-col="c3">
   <section class="card cal-card" id="calCard" data-sec="cal">
-    <h2>Coming up <span class="pill">To-do</span></h2>
+    <h2>Coming up <span class="pill" id="upPill">To-do</span></h2>
     <div class="cal">
       <div class="cal-head">
         <div class="cal-title"><span id="calMonth"></span><span id="calYear"></span></div>
@@ -219,7 +229,10 @@ html.reopening body{visibility:hidden}</style>
     <div class="now-label">LOCKED IN</div>
     <div id="lockTitle" class="lock-title"></div>
     <div id="lockTask" class="lock-task"></div>
+    <div id="lockStep" class="lock-step hidden"><button type="button" title="Did it. What's next?" aria-label="Did this step"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button><input aria-label="Your next small step" title="Click to change it" maxlength="120" autocomplete="off" spellcheck="false"></div>
+    <div id="lockBed" class="lock-bed"></div>
     <div id="lockTimer" class="lock-timer">25:00</div>
+    <div id="lockTry" class="lock-try"></div>
     <div class="focus-len">
       <span class="small muted">Session</span>
       <input type="range" id="focusSlider" min="0" max="27" step="1" aria-label="Focus session length">
@@ -228,9 +241,15 @@ html.reopening body{visibility:hidden}</style>
     <div class="lock-buttons">
       <button id="lockPause" class="primary">▶ Start</button>
       <button id="lockDone" class="primary">✓ Task done</button>
+      <button id="lockSpace" class="ghost" title="Fade into the black hole, full screen. The timer keeps going."><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><ellipse cx="12" cy="12" rx="10" ry="3.6" transform="rotate(-18 12 12)"/></svg> Space</button>
       <button id="lockExit" class="ghost" title="Hide this and work in other tabs. The timer keeps going.">↙ Work in other tabs</button>
       <button id="lockEnd" class="ghost" title="Stop this session">■ End</button>
     </div>
+    <input id="lockPark" class="lock-park hidden" placeholder="Random thought? Type it here, deal with it later" aria-label="Save a thought to your Notes" title="Press Enter and it goes in your Notes" maxlength="400" autocomplete="off">
+  </div>
+  <div class="lock-art" id="lockArt">
+    <div class="art-bar"><span class="art-time" id="artTime">25:00</span><span class="art-step" id="artStep"></span>
+      <button id="artBack" class="art-back" type="button" title="See the timer again (Esc)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg> Back to timer</button></div>
   </div>
   <div class="lock-set" id="lockSet">
     <div class="lock-panel">

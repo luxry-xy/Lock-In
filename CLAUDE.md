@@ -6,6 +6,8 @@ This repo is the **public** version. The owner (Laksh) also has a private person
 ## Layout
 
 - `src/`: the extension itself (`newtab.html`, `app.js`, `style.css`, `schedule.js`, `background.js`, `boot.js`, `orbit.js` (the black hole), `ical.js`, quick add in `quickbar.js` (plus `capture.*` for pages it can't draw on), the settings panel in `settings.html`, Google sync script in `google-tasks-script.gs` / `gtasks-script.js`).
+- `src/start.js` (first steps, Just 5 min), `plus.js` (mistake log, time guesses, recap, breaks), `apply.js` (how to use each study technique), `phone.js` (phone sync): split out of `app.js`. `src/locked*.js` is the Locked study tab.
+- Settings has a **Default / Advanced** switch. A new settings card only shows in Advanced unless it has `basic:true` in `settings-ui.js`.
 - `manifests/`: one manifest per browser family. `chrome.json` is used for Chrome, Brave and Edge; then `opera.json` and `firefox.json`.
 - `build.py`: copies `src/` plus the right manifest into `dist/<browser>/` and zips each one as `dist/lock-in-<browser>.zip`.
 - `docs/`: the GitHub Pages website (luxry-xy.github.io/Lock-In). Its download buttons point at `releases/latest/download/lock-in-<browser>.zip`, so they update by themselves when a new release is published.
@@ -37,7 +39,7 @@ Never publish a release, force-push, or change repo settings without asking firs
 
 Laksh's personal copy has things that must stay out of the public version unless he explicitly says otherwise:
 
-- The **TikTok block** (`rules.json`, `blocked.html`, declarativeNetRequest / tiktok permissions).
+- The **TikTok block** (`rules.json`, `fun.html`, declarativeNetRequest / tiktok permissions). (The public `blocked.html` is only for the block list people make themselves, and needs no extra permission.)
 - His **own classes, schedule and examples**: no AP Pre-Calc, APUSH, Chemistry, DECA, TSA, FBHS, or anything else personal in defaults, placeholders, docs or release notes. Keep examples generic ("Math hw 5-6", "history essay").
 - The **art images** (not ours to publish).
 - The "live sky" widget (`sky.js`), if it ever shows up.

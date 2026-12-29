@@ -25,5 +25,26 @@
   }
   try{ apply(JSON.parse(localStorage.getItem("lockin-theme")||"{}")); }catch(e){ apply({}); }
   window.LockedTheme = {apply, accent, refresh(){ try{ apply(JSON.parse(localStorage.getItem("lockin-theme")||"{}")); }catch(e){} }};
-  try{ chrome.storage.local.get("accent", v=>accent(v.accent)); }catch(e){ accent(); }
+  // Default or Advanced mode, the same switch as Lock In (see LockInMode in boot.js). locked.css hides the extras in Default.
+  const simple = ()=>{ try{ return localStorage.getItem("lockin-mode")!=="advanced"; }catch(e){ return true; } };
+  const markMode = ()=> root.classList.toggle("simple", simple());
+  markMode();
+  addEventListener("storage", e=>{ if(e.key==="lockin-mode") markMode(); });
+  // the tab icon: Locked's padlock in the same color as Lock In's star (Settings → Colors → Tab icon).
+  // Lock In keeps that color in localStorage, so it's right from the start and changes live while Locked is open.
+  const HEX = /^#[0-9a-f]{6}$/i;
+  function icon(c){
+    const l = document.querySelector('link[rel="icon"]'); if(!l || !HEX.test(c||"")) return;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2.5"/></svg>`;
+    l.href = "data:image/svg+xml," + encodeURIComponent(svg);
+  }
+  let fav = null; try{ fav = localStorage.getItem("lockin-fav"); }catch(e){}
+  icon(fav);
+  addEventListener("storage", e=>{ if(e.key==="lockin-fav") icon(e.newValue); });
+  try{
+    chrome.storage.local.get(["accent","favColor"], v=>{
+      accent(v.accent);
+      if(!HEX.test(fav||"")) icon(HEX.test(v.favColor||"") ? v.favColor : v.accent);   // no saved color yet
+    });
+  }catch(e){ accent(); }
 })();

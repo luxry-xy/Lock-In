@@ -38,26 +38,32 @@ const wait = ms=>new Promise(r=>setTimeout(r, ms));
 // But Opera sometimes won't let extensions close tabs (the request just hangs). When that happens we load Lock In
 // right inside the Speed Dial tab instead (one tab, but the cursor stays in the address bar), and remember that
 // until Opera restarts so new tabs don't have to wait for a close that never comes.
-async function closeWorks(){ try{ return !(await chrome.storage.session.get("closeBroken")).closeBroken; }catch(e){ return true; } }
-function closeBroke(){ try{ chrome.storage.session.set({closeBroken: true}); }catch(e){} }
+let closeBrokenMem = false;                               // remembered here too, so most new tabs skip the storage read
+async function closeWorks(){ if(closeBrokenMem) return false; try{ return !(closeBrokenMem = !!(await chrome.storage.session.get("closeBroken")).closeBroken); }catch(e){ return true; } }
+function closeBroke(){ closeBrokenMem = true; try{ chrome.storage.session.set({closeBroken: true}); }catch(e){} }
 async function swap(tab){
   if(handled.has(tab.id)) return;
   handled.add(tab.id); swapping++;
   try{
-    if(await closeWorks()){
-      const q = await tabsCall("query", {windowId: tab.windowId});
+    const born = Date.now();
+    // all at once, so a new tab shows up sooner. settleClosed is for ⌘⇧T (see "Reopened tabs" below).
+    const [works, q] = await Promise.all([closeWorks(), tabsCall("query", {windowId: tab.windowId}), settleClosed(born)]);
+    const back = fresh.has(tab.id) ? null : reopenKind(born);
+    if(back==="real") return;                            // Opera is bringing a closed page back into this tab: leave it alone
+    if(back==="junk" && await skipReopened(tab.id, true)) return;   // a closed new tab came back: bring back the real page instead
+    if(works){
       if(q.ok && q.ok.length > 1){                       // never close the window's only tab (that closes the window)
         const rm = await tabsCall("remove", tab.id);
         if(!rm.err || /no tab/i.test(rm.err)){
           const c = await openPage({url: PAGE, windowId: tab.windowId, index: tab.index, active: true});
-          if(c.ok) markFresh(c.ok.id);
+          if(c.ok){ markFresh(c.ok.id); markSwapped(c.ok.id, "M"); }
           return;
         }
         closeBroke();
       }
     }
     // load Lock In right in this tab
-    markFresh(tab.id);
+    markFresh(tab.id); markSwapped(tab.id, works ? "I1" : "I");   // I1: closing just broke on this tab
     const r = await tabsCall("update", tab.id, {url: PAGE});
     if(r.err && r.err!=="timeout"){
       const c = await openPage({url: PAGE, windowId: tab.windowId, index: tab.index + 1, active: true});
@@ -69,12 +75,42 @@ async function swap(tab){
   }
 }
 
+// ===== Typing goes to Lock In's search bar, not the address bar =====
+// Opera can leave the cursor in the address bar on a new tab, so what you type lands up there. If a tab we just
+// swapped in says it didn't get the cursor, we open another fresh Lock In next to it in the background, switch to
+// it (switching tabs gives the page the cursor), and close the old one. They look the same, so you barely see it.
+// Once per new tab, only for the tab you're looking at in the window you're using. If Opera won't close the old
+// tab, we stop trying until it restarts, so you never pile up extra tabs.
+const swapped = new Map();                                // tab id -> how it got here ("M" closed+opened, "I" loaded in place, "R" refocused)
+function markSwapped(id, how){ swapped.set(id, how); setTimeout(()=>swapped.delete(id), 20e3); }
+let refocusBrokenMem = false;
+chrome.runtime.onMessage.addListener((msg, sender, reply)=>{
+  if(!(msg && sender.tab)) return;
+  const tab = sender.tab;
+  if(msg.type!=="needFocus") return;
+  const how = swapped.get(tab.id);
+  if(!how || how==="R" || !tab.active || refocusBrokenMem){ reply({moved:false, why: !how ? "notswapped" : how==="R" ? "again" : !tab.active ? "bg" : "broken"}); return; }
+  swapped.delete(tab.id);
+  (async ()=>{
+    try{ if((await chrome.storage.session.get("refocusBroken")).refocusBroken){ refocusBrokenMem = true; return "broken"; } }catch(e){}
+    const w = await new Promise(res=>{ try{ chrome.windows.get(tab.windowId, x=>{ void chrome.runtime.lastError; res(x); }); }catch(e){ res(null); } });
+    if(!w || !w.focused) return "nowin";                 // you're in another app: nothing is typing into the address bar
+    const c = await openPage({url: PAGE, windowId: tab.windowId, index: tab.index + 1, active: false});
+    if(!c.ok) return "create:"+c.err;
+    markSwapped(c.ok.id, "R");
+    await tabsCall("update", c.ok.id, {active: true});
+    const rm = await tabsCall("remove", tab.id);
+    if(rm.err && !/no tab/i.test(rm.err)){ refocusBrokenMem = true; try{ chrome.storage.session.set({refocusBroken:true}); }catch(e){} return "rm:"+rm.err; }
+    return "ok";
+  })().then(r=>reply({moved:r==="ok", why:r}), e=>reply({moved:false, why:"err"}));
+  return true;
+});
+
 if(!USES_OVERRIDE){
   chrome.tabs.onCreated.addListener(tab=>{ if(isNewTab(tab.pendingUrl || tab.url)) swap(tab); });
   chrome.tabs.onUpdated.addListener((id, info, tab)=>{ if(info.url && isNewTab(info.url)) swap(tab); });
 }
 chrome.action.onClicked.addListener(()=> openPage({url: PAGE}));
-
 // After a self-update (see app.js), reopen Lock In so the new tab you just opened doesn't vanish.
 chrome.runtime.onInstalled.addListener(async (d)=>{
   if(d.reason !== "update") return;
@@ -159,13 +195,37 @@ const dayKey = (ms)=>{ const d = new Date(ms - 4*3600e3); return `${d.getFullYea
 async function updateBadge(s){
   let text = "";
   if(s && s.used){
-    if(s.running){ const m = Math.ceil(Math.max(0, s.end-Date.now())/60e3); text = m>=60 ? `${Math.floor(m/60)}h${m%60 ? pad2(m%60) : ""}`.slice(0,4) : `${m}m`; }
+    if(s.running){ const ms = Math.max(0, s.end-Date.now()), m = Math.ceil((s.tryRem && ms > s.tryRem ? ms - s.tryRem : ms)/60e3); text = m>=60 ? `${Math.floor(m/60)}h${m%60 ? pad2(m%60) : ""}`.slice(0,4) : `${m}m`; }
     else if(s.remaining > 0) text = "II";
   }
   await chrome.action.setBadgeBackgroundColor({color: s && s.running ? "#7c9cff" : "#555b6e"});
   await chrome.action.setBadgeText({text});
   await chrome.action.setTitle({title: s && s.running ? `Locked in · ${text} left` : "Open Lock In"});
 }
+// ===== Your own block list while a Lock in session runs (Settings → Focus → Block sites during Lock in) =====
+// A tab that goes to a site on the list (subdomains too) is sent to blocked.html?site#<the page you wanted>, which
+// takes you back when the session ends or you pause. It only uses the "tabs" permission Lock In already has.
+let siteHosts = null, siteQ = Promise.resolve();                     // the sites blocked right now (null = not checked yet)
+const siteHit = (url, hosts)=>{ let h; try{ const u = new URL(url); if(!/^https?:$/.test(u.protocol)) return false; h = u.hostname; }catch(e){ return false; }
+  return hosts.some(x=>h===x || h.endsWith("."+x)); };
+const blockTab = (id, url)=> chrome.tabs.update(id, {url: chrome.runtime.getURL("blocked.html?site#"+url)}).catch(()=>{});
+function siteSession(){ return siteQ = siteQ.then(siteUpdate).catch(()=>{}); }   // one at a time, always from what's saved
+async function siteUpdate(){
+  const {session:s, blockList} = await chrome.storage.local.get(["session","blockList"]);
+  const was = siteHosts || [];
+  siteHosts = s && s.running && s.end > Date.now() && Array.isArray(blockList) ? blockList : [];
+  if(siteHosts.some(h=>!was.includes(h))) for(const t of await chrome.tabs.query({})) if(siteHit(t.url, siteHosts)) blockTab(t.id, t.url);   // tabs that were already open
+}
+const siteCheck = async (id, url)=>{
+  if(!url || !/^http/.test(url)) return;
+  if(!siteHosts) await siteSession();
+  if(siteHosts && siteHosts.length && siteHit(url, siteHosts)) blockTab(id, url);
+};
+chrome.tabs.onCreated.addListener(t=>siteCheck(t.id, t.pendingUrl || t.url));   // a link opened in a new tab
+chrome.tabs.onUpdated.addListener((id, info)=>siteCheck(id, info.url));
+chrome.storage.onChanged.addListener((ch, area)=>{ if(area==="local" && ch.blockList) siteSession(); });
+chrome.runtime.onInstalled.addListener(()=>{ siteSession(); });
+
 async function sessionChanged(s){
   const {blockSite} = await chrome.storage.local.get("blockSite");
   if(s && s.running){
@@ -176,16 +236,17 @@ async function sessionChanged(s){
     chrome.alarms.clear("sessionEnd"); chrome.alarms.clear("badgeTick");
     if(blockSite) focusStop();
   }
+  siteSession();
   updateBadge(s);
 }
 async function sessionDone(){
-  const {session:s, focusLog={}} = await chrome.storage.local.get(["session","focusLog"]);
+  const {session:s, focusLog={}, timeSpent={}} = await chrome.storage.local.get(["session","focusLog","timeSpent"]);
   if(!s || !s.running) return;
   if(s.segStart){                                         // count the last stretch toward your Focus stats
     const mins = (s.end - s.segStart)/60e3, k = dayKey(s.end);
-    if(mins > 0.05){ const r = focusLog[k] = focusLog[k] || {m:0, s:{}}; r.m += mins; const sj = s.subject || "Other"; r.s[sj] = (r.s[sj]||0) + mins; }
+    if(mins > 0.05){ const r = focusLog[k] = focusLog[k] || {m:0, s:{}}; r.m += mins; const sj = s.subject || "Other"; r.s[sj] = (r.s[sj]||0) + mins; if(s.task) timeSpent[s.task] = (timeSpent[s.task]||0) + mins; }
   }
-  await chrome.storage.local.set({focusLog, session:{...s, running:false, remaining:0, segStart:0}});
+  await chrome.storage.local.set({focusLog, timeSpent, session:{...s, running:false, remaining:0, segStart:0}});
   try{ chrome.notifications.create("sessionDone", {type:"basic", iconUrl:"icon128.png", title:"Session done", message:"Nice work. Take a 5–10 minute break, then lock in again.", priority:2}); }catch(e){}
 }
 chrome.alarms.onAlarm.addListener(async a=>{
@@ -215,8 +276,8 @@ async function browserJustStarted(){
 }
 // not something ⌘⇧T should bring back: Lock In itself, a Speed Dial / start page, or a browser page
 const notReal = url=>!url || isNewTab(url) || url.startsWith(PAGE) || /^(about:blank|chrome:\/\/|opera:\/\/|edge:\/\/|brave:\/\/|vivaldi:\/\/)/i.test(url);
-async function skipReopened(tabId){
-  if(skipped.has(tabId) || fresh.has(tabId) || !chrome.sessions) return false;
+async function skipReopened(tabId, sure){
+  if(skipped.has(tabId) || (fresh.has(tabId) && !sure) || !chrome.sessions) return false;
   if(await browserJustStarted()) return false;
   const list = await new Promise(res=>{
     let done = false; const t = setTimeout(()=>{ if(!done){ done = true; res([]); } }, 1200);
@@ -252,6 +313,76 @@ const isLockInEntry = e=>!!(e.tab && (e.tab.url||"").startsWith(PAGE));
 async function closedLockInCount(){
   try{ const l = await chrome.sessions.getRecentlyClosed({maxResults:25}); return l.filter(isLockInEntry).length; }catch(e){ return 0; }
 }
+// ===== Reopened tabs (⌘⇧T, or History → Recently closed) =====
+// When Opera brings a closed tab back it can first make a plain Speed Dial tab (or a Lock In one, if that's where the
+// tab started) and only then load your old page into it. Lock In used to swap that tab right away, which threw away the
+// page you were reopening and left you with a new tab. Now every new tab first checks Opera's recently closed list:
+// reopening a tab takes it off that list at the same moment the tab appears, and ⌘T never touches the list.
+//  - a real page left the list: Opera is reopening it, so Lock In keeps its hands off the tab
+//  - a closed new tab / Speed Dial / Lock In left it: it's skipped, and the real page you closed before it comes back
+//  - nothing left the list: a normal new tab
+const MAX_CLOSED = 25, REOPEN_MS = 300;
+const entryId = e=>(e.tab || e.window || {}).sessionId;
+const entryReal = e=>e.window ? (e.window.tabs||[]).some(t=>!notReal(t.url)) : !!(e.tab && !notReal(e.tab.url));
+function recentlyClosed(){
+  if(!chrome.sessions) return Promise.resolve(null);
+  return new Promise(res=>{
+    let done = false; const t = setTimeout(()=>{ if(!done){ done = true; res(null); } }, 600);
+    try{ chrome.sessions.getRecentlyClosed({maxResults:MAX_CLOSED}, x=>{ void chrome.runtime.lastError; if(!done){ done = true; clearTimeout(t); res(x || null); } }); }
+    catch(e){ done = true; clearTimeout(t); res(null); }
+  });
+}
+let closedSnap = null, lastBack = {at:0, real:false}, sessPending = 0, sessQ = Promise.resolve();
+const sessWaiters = [], keepTabs = new Set();
+function sessChanged(){
+  const at = Date.now(); sessPending++;
+  sessQ = sessQ.then(async ()=>{
+    const list = await recentlyClosed();
+    if(list && closedSnap){
+      const now = new Set(list.map(entryId)), was = closedSnap.map(entryId);
+      const added = list.filter(e=>!was.includes(entryId(e))).length;
+      // when the list is full, new entries push the oldest ones off the end: those weren't reopened
+      const keep = closedSnap.length + added > MAX_CLOSED ? closedSnap.length - added : closedSnap.length;
+      const gone = closedSnap.slice(0, Math.max(0, keep)).filter(e=>!now.has(entryId(e)));
+      // something left the list = it was reopened. (No change we can see at all: Opera hides its own pages from the
+      // list, so that was a Speed Dial coming back.)
+      // (Chrome also sends an extra "changed" with nothing different right after a reopen: that must not undo it.)
+      if(gone.length) lastBack = {at, real: gone.some(entryReal)};
+      else if(!added && at - lastBack.at > REOPEN_MS) lastBack = {at, real:false};
+    }
+    if(list) closedSnap = list;
+  }).catch(()=>{}).finally(()=>{ sessPending--; sessWaiters.splice(0).forEach(f=>f()); });
+}
+if(!USES_OVERRIDE){                                      // only Opera needs this; the others handle new tabs themselves
+  recentlyClosed().then(l=>{ if(l && !closedSnap) closedSnap = l; });
+  chrome.sessions?.onChanged.addListener(sessChanged);
+}
+// let the recently closed list catch up with a tab that just appeared (it's instant when it's ⌘⇧T)
+function settleClosed(born){
+  return new Promise(res=>{
+    const ok = ()=>!sessPending && Math.abs(lastBack.at - born) <= REOPEN_MS;
+    if(ok()) return res();
+    let over = false;
+    const done = ()=>{ clearTimeout(t); res(); };
+    const w = ()=>{ if(ok() || (over && !sessPending)) done(); else sessWaiters.push(w); };
+    // Keep this wait tiny: the longer a new tab waits to be swapped, the more likely Opera leaves the cursor in the
+    // address bar. ⌘⇧T's change to the list shows up 1–3 ms after the tab.
+    const t = setTimeout(()=>{ over = true; if(!sessPending) res(); }, Math.max(0, born + 15 - Date.now()));   // if the list is mid-check, wait for it
+    sessWaiters.push(w);
+  });
+}
+const reopenKind = born=>Math.abs(lastBack.at - born) <= REOPEN_MS ? (lastBack.real ? "real" : "junk") : null;
+// a Lock In tab we didn't open ourselves
+chrome.tabs.onCreated.addListener(t=>{
+  const u = t.pendingUrl || t.url || "";
+  if(USES_OVERRIDE || !u.startsWith(PAGE) || swapping || openingPage || fresh.has(t.id)) return;
+  const born = Date.now();
+  settleClosed(born).then(()=>{
+    const back = reopenKind(born);
+    if(back==="junk") skipReopened(t.id, true);
+    else if(back==="real"){ keepTabs.add(t.id); setTimeout(()=>keepTabs.delete(t.id), 10e3); }   // Opera is loading your old page into it
+  });
+});
 chrome.sessions?.onChanged.addListener(async ()=>{
   const n = await closedLockInCount();
   const {lockInClosed=0} = await chrome.storage.session.get("lockInClosed").catch(()=>({}));
@@ -262,7 +393,7 @@ chrome.sessions?.onChanged.addListener(async ()=>{
 chrome.runtime.onMessage.addListener((msg, sender, reply)=>{
   if(!(msg && msg.type==="reopenedNewTab" && sender.tab)) return;
   if(skipped.has(sender.tab.id)){ reply({skipped:true}); return; }
-  if(!sender.tab.active){ reply({skipped:false}); return; }
+  if(keepTabs.has(sender.tab.id) || !sender.tab.active){ reply({skipped:false}); return; }
   (async ()=>{
     if((msg.hl||1) > 1){                                 // extra history: only if a Lock In tab was just brought back
       const {lockInRestoredAt=0} = await chrome.storage.session.get("lockInRestoredAt").catch(()=>({}));

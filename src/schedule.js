@@ -33,6 +33,7 @@ const levelOf = (subj)=> (CLASSES.find(c=>c.name===subj)||{}).level;
 const KIND = (subj)=>{
   const cat = catOf(subj);
   if(cat && !CLASSES.some(c=>c.name===subj)) return {study:"medium", rest:"rest", free:"free"}[cat.kind] || "easy";
+  if(String(subj||"").startsWith("routine:")) return "routine";   // a checklist block (Settings → Planner → Checklist blocks)
   if(subj==="Big class") return "heavy";
   if(subj==="Flex") return "medium";
   if(subj==="Free") return "free";
@@ -55,7 +56,7 @@ const TIPS = {
   "Break": "Stand up, water, walk. No short-form video — it's how 10 minutes turns into 2 AM.",
   "Reset": "Snack, change, decompress. Set a timer — when it rings, you start your first block. No negotiating.",
   "Shutdown": "Check off what you finished, move leftovers to tomorrow, glance at Coming up, pack your bag.",
-  "Free": "Free time. You earned it. Fully off."
+  "Free": "Free time. Fully off, nothing to catch up on."
 };
 // Study tips by kind of subject — matched against a class's name and keywords
 const SUBJECT_TIPS = [

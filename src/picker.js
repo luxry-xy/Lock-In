@@ -17,6 +17,7 @@
     if(!target) return;
     pop.classList.remove("open"); target.classList.remove("gp-on");
     const t = target; target = null;
+    if(wheelWas>=0){ const was = wheelWas; wheelWas = -1; if(t.selectedIndex!==was) fire(t); }
     setTimeout(()=>{ if(!target) pop.innerHTML = ""; }, 160);
     t.dispatchEvent(new Event("gp-close", {bubbles:true}));
   }
@@ -96,6 +97,22 @@
     if(s) list.scrollTop = s.offsetTop - list.clientHeight/2 + s.offsetHeight/2;
   }
 
+  // ---- a wheel to scroll, for a menu with data-wheel (like minutes per day). The row in the middle is the pick. It's
+  // saved when the wheel closes, so scrolling past a number doesn't save it. Esc puts back what it was.
+  const ROW = 34;
+  let wheelWas = -1;
+  function openWheel(el){
+    wheelWas = el.selectedIndex;
+    show(el, `<div class="gp-wheel" role="listbox" tabindex="-1">${[...el.options].map((o,i)=>`<button type="button" class="gp-w" role="option" tabindex="-1" data-w="${i}">${o.textContent}</button>`).join("")}</div>
+      <div class="gp-foot"><button type="button" class="gp-link" data-done>Done</button></div>`, "gp-roll");
+    const w = pop.querySelector(".gp-wheel");
+    const mark = ()=>{ const i = Math.max(0, Math.min(el.options.length-1, Math.round(w.scrollTop/ROW))), old = w.querySelector(".sel"), now = w.children[i];
+      if(old===now) return; if(old){ old.classList.remove("sel"); old.setAttribute("aria-selected", "false"); } now.classList.add("sel"); now.setAttribute("aria-selected", "true"); el.selectedIndex = i; };
+    w.scrollTop = wheelWas*ROW; mark();
+    w.addEventListener("scroll", mark, {passive:true});
+  }
+  const roll = i=>{ const w = pop.querySelector(".gp-wheel"); w.scrollTo({top:i*ROW, behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth"}); };
+
   const isTime = el=>el && el.tagName==="INPUT" && el.type==="time" && !el.disabled;
   const isDate = el=>el && el.tagName==="INPUT" && el.type==="date" && !el.disabled;
   const isSelect = el=>el && el.tagName==="SELECT" && !el.multiple && !el.disabled && el.size<=1;
@@ -104,7 +121,7 @@
     if(pop.contains(e.target)) { e.preventDefault(); return; }        // keep focus in the box while picking
     const el = e.target.closest && e.target.closest("input,select");
     if(el && el===target) return;
-    if(isSelect(el)){ e.preventDefault(); el.focus(); close(); pop.style.minWidth = ""; openSelect(el); return; }
+    if(isSelect(el)){ e.preventDefault(); el.focus(); close(); pop.style.minWidth = ""; if(!el.isConnected) return; "wheel" in el.dataset ? openWheel(el) : openSelect(el); return; }
     if(isTime(el)){ close(); pop.style.minWidth = ""; openTime(el); return; }
     if(isDate(el)){ close(); pop.style.minWidth = ""; openDate(el); return; }
     close();
@@ -112,13 +129,22 @@
   pop.addEventListener("click", e=>{
     const b = e.target.closest("button"); if(!b || !target) return;
     const el = target;
+    if(b.dataset.w!=null){ roll(+b.dataset.w); return; }
+    if(b.hasAttribute("data-done")){ close(); return; }
     if(b.dataset.m){ const [y,m] = pop.dataset.month.split("-").map(Number); openDate(el, new Date(y, m + Number(b.dataset.m), 1)); return; }
     if(b.hasAttribute("data-clear")){ el.value = ""; fire(el); close(); return; }
     if(b.dataset.i!=null){ el.selectedIndex = Number(b.dataset.i); fire(el); close(); el.focus(); return; }
     if(b.dataset.v){ el.value = b.dataset.v; fire(el); close(); el.focus(); }
   });
   document.addEventListener("keydown", e=>{
+    if(!target && isSelect(e.target) && "wheel" in e.target.dataset && ["Enter"," ","ArrowDown","ArrowUp"].includes(e.key)){ e.preventDefault(); pop.style.minWidth = ""; openWheel(e.target); return; }
     if(!target) return;
+    if(wheelWas>=0){
+      const step = {ArrowDown:1, ArrowUp:-1, PageDown:6, PageUp:-6}[e.key];
+      if(step){ e.preventDefault(); e.stopPropagation(); const w = pop.querySelector(".gp-wheel"); w.scrollTop = Math.max(0, Math.min(target.options.length-1, target.selectedIndex + step))*ROW; return; }
+      if(e.key==="Enter" || e.key===" "){ e.preventDefault(); e.stopPropagation(); close(); return; }
+      if(e.key==="Escape") target.selectedIndex = wheelWas;
+    }
     if(e.key==="Escape"){ e.stopPropagation(); close(); }
     else if(e.key==="Tab") close();
   }, true);

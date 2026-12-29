@@ -6,6 +6,7 @@
 // Steps whose part of the page isn't there (switched off in Settings, or not in this version) are skipped.
 const Guide = (()=>{
   const isMac = /Mac/i.test(navigator.platform);
+  const simple = ()=> !!(window.LockInMode && LockInMode.isSimple());      // Default mode: only tour what's showing
   const call = (fn)=>{ try{ fn(); }catch(e){} };
   // thin line icons, same style as the rest of Lock In
   const I = {
@@ -53,7 +54,7 @@ const Guide = (()=>{
       run(){ call(()=>openTaskMore(true)); }, undo(){ call(()=>openTaskMore(false)); }},
     {chap:"Today", sel:"#taskList li", icon:"check", title:"Your tasks", text:()=> document.querySelector("#taskList .tgroup")
         ? "Check things off as you finish. Tasks are grouped by class, each with its own color, and tapping a class folds it up. Prefer one list? Tap \"Show by time\". \"More\" opens the whole description, the clock gives a task a time, and ↻ reminds you to review it in 1, 3 and 7 days."
-        : "Check things off as you finish. Hover a task for the clock (give it a time) and ↻ (remind me to review it in 1, 3 and 7 days)."},
+        : "Check things off as you finish. Hover a task for the clock (give it a time) and ↻ (remind me to review it, with longer and longer gaps)."},
     {chap:"Today", sel:"#tasksCard, [data-tab='sugg']", icon:"bulb", title:"Suggestions", text:"Everything due in the next 10 days, steps for tests and projects, and reviews that are due. One click adds any of them to today, or the clock puts it in a free spot.",
       run(){ call(()=>showTab("sugg")); }, skip:()=>!document.querySelector("#taskTabs [data-tab='sugg']:not(.sec-off)")},
     {chap:"Today", sel:"#tasksCard, [data-tab='rem']", icon:"bell", title:"Reminders", text:()=> document.querySelector("#remRepeat option[value=allday]")
@@ -83,7 +84,7 @@ const Guide = (()=>{
     {chap:"Planning ahead", sel:"#prepBox", fn:"openPlanEditor", need:"#calCard", icon:"week", title:"Move study sessions", text:"In the plan, drag a session by its dotted grip (or focus it and use the arrow keys) to swap what you study on which day. You can also drag a study-day pill from this list onto any day in the calendar. It won't let you move one into the past or onto test day."},
     {chap:"Planning ahead", sel:"#prepBox", fn:"openLocked", need:"#calCard", icon:"lock", title:"Locked: your study room", text:"Open Locked (or the lock on a test) for a distraction-free study tab. Drop in worksheets, notes, slides or a Quizlet export and it makes flashcards, questions and fill-in-the-blanks, then walks you through a timed session with the technique for that day. Studying from Today's tasks? The lock icon on a session opens it straight away."},
     {chap:"Planning ahead", sel:"#prepBox", fn:"openLocked", need:"#calCard", icon:"note", title:"Notes for the whole year", text:"In Locked, open Classes and drop in a class's curriculum once: a course and exam description, a syllabus or a course outline, plus your own notes. Locked splits it into units and topics with what you need to know, key terms and what's NOT on the test. When a test like \"Unit 3 test\" shows up, this list says \"Unit 3 notes ready\" and Locked already has them."},
-    {chap:"Planning ahead", sel:"#prepBox", fn:"renderPrep", need:"#calCard", icon:"flag", title:"Projects", text:"For big things due weeks away. Break them into steps with their own deadlines, add a checklist and notes under any step, and let Lock In put work sessions on your schedule each week. Clubs from your study folder get their own Clubs tab here too.",
+    {chap:"Planning ahead", sel:"#prepBox", fn:"renderPrep", need:"#calCard", skip:()=>!document.querySelector('#prepBox [data-pt="proj"]'), icon:"flag", title:"Projects", text:"For big things due weeks away. Break them into steps with their own deadlines, add a checklist and notes under any step, and let Lock In put work sessions on your schedule each week. Clubs from your study folder get their own Clubs tab here too.",
       run(){ call(()=>{ if(Guide._tab==null) Guide._tab = state.prepTab; state.prepTab = "proj"; renderPrep(); }); }},
 
     {chap:"Focus", sel:"#lockBtn", top:true, icon:"lock", title:"Lock in", text:"A focus timer from 5 minutes to 5 hours. Start it, then work in other tabs: the toolbar icon counts down and you get a notification when it's done."},
@@ -97,14 +98,14 @@ const Guide = (()=>{
         : "Optional. Tick \"Also check my email\" in Settings → Sync → Google sync and this sorts your recent emails into groups like Finance and Scholarships & college, with amounts and deadlines pulled out. It only reads, never sends or deletes."},
     {chap:"Focus", sel:"#orbitCard", icon:"orbit", title:"The space scene", text:"Just for fun. Click it for a burst. In Settings you can switch it to a neutron star, recolor it, swap in your own animated scene, or turn it off."},
 
-    {chap:"Make it yours", sel:"#settingsBtn", top:true, icon:"gear", title:"Settings", text:"Everything you can change lives in here. Let's take a quick peek inside →"},
-    {chap:"Make it yours", settings:"look", icon:"palette", title:"Look", text:()=>"Light or dark, your accent color" + (document.getElementById("favSeg") ? ", the color of the tab icon" : "") + ", the space scene (or your own), text and card colors, and the background."},
+    {chap:"Make it yours", sel:"#settingsBtn", top:true, icon:"gear", title:"Settings", text:()=> simple() ? "This is Default mode: just the basics. Want projects, email, more ways to customize? Switch to Advanced at the top in here. Let's take a quick peek inside →" : "Everything you can change lives in here. Too much on the page? Switch to Default at the top for just the basics. Let's take a quick peek inside →"},
+    {chap:"Make it yours", settings:"look", icon:"palette", title:"Look", text:()=> simple() ? "Light or dark, your accent color, and the background." : "Light or dark, your accent color" + (document.getElementById("favSeg") ? ", the color of the tab icon" : "") + ", the space scene (or your own), text and card colors, and the background."},
     {chap:"Make it yours", settings:"layout", icon:"layout", title:"Layout", text:"Drag sections into any column and switch off the ones you don't use. The little arrow on a section opens its parts: hide the 7-day chart in Focus, the Tests or Projects tab in Coming up, or make your own tabs inside Tasks. Changes show right away."},
-    {chap:"Make it yours", settings:"planner", icon:"compass", title:"Planner", text:"Your classes and which ones are big, the block types in your schedule, and the Got home at slider."},
+    {chap:"Make it yours", settings:"planner", icon:"compass", title:"Planner", text:()=> simple() ? "Your classes, your bedtime, and whether new tasks get a time by themselves." : "Your classes and which ones are big, the block types in your schedule, and the Got home at slider."},
     {chap:"Make it yours", settings:"focus", icon:"focus", title:"Focus", text:`Quick add (press ${isMac ? "⌘B" : "Ctrl+B"} on any website to add a task), blocking distracting sites during Lock in, and search.`},
     {chap:"Make it yours", settings:"sync", icon:"link", title:"Sync", text:()=> document.getElementById("filesSetup")
-        ? "Connect your To-do calendar and Google (tick the box to also get the Inbox), your backups, and Study files: pick a folder and plans saved there show up in Lock In by themselves. Each one has a step-by-step guide button. Switch a file off in that list (or remove it from its note) and whatever it added goes away too, but anything you already finished stays."
-        : "Connect your To-do calendar and Google, and your backups. Anything that takes more than a click has a step-by-step guide button."},
+        ? "Connect Google (tick the box to also get the Inbox), your backups, and Study files: pick a folder and plans saved there show up in Lock In by themselves. Each one has a step-by-step guide button. Switch a file off in that list (or remove it from its note) and whatever it added goes away too, but anything you already finished stays."
+        : "Connect Google, and your backups. Anything that takes more than a click has a step-by-step guide button."},
     {chap:"You're set", sel:"#guideBtn", icon:"done", title:"That's everything", text:"Replay the tour from here anytime. Now go lock in."},
   ];
   let i = 0, list = [], root, spot, tip, dots, busy = false, openedSettings = false, undoFn = null, startTab = null;
@@ -270,7 +271,7 @@ const Guide = (()=>{
       if(s.skip && s.skip()) return false;
       if(s.fn && typeof window[s.fn]!=="function") return false;          // not in this version
       if(s.center) return true;
-      if(s.settings) return !!document.querySelector(`#settings .set-tab[data-tab="${s.settings}"]`);
+      if(s.settings) return !!document.querySelector(`#settings .set-tab[data-tab="${s.settings}"]${simple() ? ":not(.adv)" : ""}`);
       if(s.sel==="#guideBtn") return !!document.getElementById("guideBtn") && typeof SettingsUI!=="undefined";
       if(s.need) return visible(document.querySelector(s.need));
       return visible(document.querySelector(s.sel));

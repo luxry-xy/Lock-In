@@ -18,6 +18,8 @@ const LockedCourse = (()=>{
     ["fact", /^(essential knowledge|historical developments?|key concepts?|key ideas?|main ideas?|key points?|key facts?|what (?:you|students) (?:need to|should) know|need to know)\b\s*[:.-]?\s*|^(?:content|knowledge|summary|notes?)\s*:\s*/i],
     ["big",  /^(enduring understandings?|big ideas?|unit focus|overview|developing understanding)\b\s*[:.-]?\s*/i],
     ["ex",   /^(illustrative examples?|examples?(?: include)?|key (?:terms|vocab(?:ulary)?|words|people|names|events|figures|documents|cases)|vocab(?:ulary)?(?: words)?|terms(?: to know)?|people to know|important (?:people|terms|dates)|required (?:supreme court )?cases|foundational documents)\b\s*[:.-]?\s*/i],
+    ["miss", /^(common (?:mistakes?|errors?|misconceptions?)|misconceptions?|watch out(?: for)?|mistakes to avoid)\b\s*[:.-]?\s*/i],
+    ["work", /^(worked examples?|example problems?)\b\s*[:.-]?\s*/i],
     ["skip", /^(exclusion statements?|not (?:assessed|tested|on the (?:ap )?exam))\b\s*[:.-]?\s*/i],
     ["ign",  /^(suggested skills?|thematic focus|themes?|available resources|instructional (?:approaches|strategies)|sample (?:instructional )?activities|science practices?|course skills?|skills?|reasoning processes?|historical thinking skills?|ap exam weighting|exam weighting|class periods|required course content|personal progress checks?|building (?:the )?(?:course )?skills|preparing for the ap exam|spiraling the big ideas|unit at a glance|course at a glance|using the unit guides|topic|resources|materials|assessments?|homework|readings?|teacher notes?|sample questions?|scoring guidelines?|grading|policies)\s*[:.-]?\s*$/i],
   ];
@@ -60,7 +62,7 @@ const LockedCourse = (()=>{
     const ls = lines(text), uw = unitWord(ls), units = new Map(), titles = new Map();
     let unit = null, topic = null, sec = "", stmt = null;
     const getUnit = (n)=>{ if(!units.has(n)) units.set(n, {n, t:"", weight:"", topics:new Map()}); return units.get(n); };
-    const getTopic = (u, key, t)=>{ if(!u.topics.has(key)) u.topics.set(key, {n:key, t:"", objs:[], facts:[], big:[], ex:[], skip:[], loose:[]}); const tp = u.topics.get(key); if(t && (!tp.t || (tp.t.length < 6 && t.length > tp.t.length))) tp.t = t; return tp; };
+    const getTopic = (u, key, t)=>{ if(!u.topics.has(key)) u.topics.set(key, {n:key, t:"", objs:[], facts:[], big:[], ex:[], skip:[], miss:[], work:[], loose:[]}); const tp = u.topics.get(key); if(t && (!tp.t || (tp.t.length < 6 && t.length > tp.t.length))) tp.t = t; return tp; };
     // stuff that comes before a unit's first topic goes in a hidden "n.0" topic (it becomes the unit's only topic if it has no others)
     const flush = ()=>{ if(!stmt) return; const s = clean(stmt.s); if(s.length > 2){ const tgt = topic || (unit && getTopic(unit, unit.n+".0", unit.t || "")); if(tgt) tgt[stmt.k].push(s); } stmt = null; };
     const start = (k, s)=>{ flush(); stmt = {k, s}; };
@@ -75,7 +77,7 @@ const LockedCourse = (()=>{
         let t = clean(um[3]).replace(/\s*~?\s*\d+\s*[–-]?\s*\d*\s*class periods.*$/i, "").replace(WEIGHT, "").replace(/ap exam weighting/i,"").trim();
         if(!t){ const nx = nextReal(i); if(TITLEISH(nx.l) && !UNIT_RX.test(nx.l) && !TOPIC_RX.test(nx.l) && !NUM_TITLE.test(nx.l) && !/class periods|weighting|%/i.test(nx.l)){ t = nx.l; i = nx.j; } }
         if(t && !/^(at a glance|overview|planning guide|review|practice|personal progress check)/i.test(t)){ const c = titles.get(n) || {}; c[t] = (c[t]||0) + 1; titles.set(n, c); }
-        for(let j=i; j<Math.min(ls.length, i+5); j++){ const w = ls[j].match(WEIGHT); if(w && /weight|exam|%/i.test(ls[j])){ unit.weight = w[1].replace(/\s/g,"").replace("-","–"); break; } }
+        for(let j=i; j<Math.min(ls.length, i+5); j++){ const w = ls[j].match(WEIGHT) || ls[j].match(/exam weighting:\s*(\d{1,2})\s*%/i); if(w && /weight|exam|%/i.test(ls[j])){ unit.weight = w[1].replace(/\s/g,"").replace("-","–"); break; } }
         continue;
       }
       // Topic 3.2 The Seven Years' War   (or "3.2 The Seven Years' War" inside a unit)
@@ -95,7 +97,7 @@ const LockedCourse = (()=>{
       if(lb && (lb.k!=="fact" || l.length < 60 || /:/.test(l.slice(0, 40)))){
         flush(); sec = lb.k;
         if(OBJ_LEAD.test(l)){ sec = "obj"; const r = clean(l.replace(OBJ_LEAD,"")); if(r) start("objs", r); continue; }
-        if(lb.rest && sec!=="ign"){ const r = lb.rest.replace(CODE,""); if(r) start(({obj:"objs", fact:"facts", big:"big", ex:"ex", skip:"skip"})[sec], r); }
+        if(lb.rest && sec!=="ign"){ const r = lb.rest.replace(CODE,""); if(r) start(({obj:"objs", fact:"facts", big:"big", ex:"ex", skip:"skip", miss:"miss", work:"work"})[sec], r); }
         continue;
       }
       if(OBJ_LEAD.test(l)){ flush(); sec = "obj"; const r = clean(l.replace(OBJ_LEAD,"")); if(r) start("objs", r); continue; }
@@ -104,7 +106,7 @@ const LockedCourse = (()=>{
       const cm = l.match(CODE);
       if(cm){
         const code = clean(cm[0]).replace(/\.$/,""), rest = clean(l.slice(cm[0].length));
-        const k = sec==="obj" || (OBJ_CODE.test(code.replace(/^(LO|EK|EU)\s+/,"")) && VERB.test(rest)) ? "objs" : sec==="big" ? "big" : sec==="skip" ? "skip" : sec==="ex" ? "ex" : "facts";
+        const k = sec==="obj" || (OBJ_CODE.test(code.replace(/^(LO|EK|EU)\s+/,"")) && VERB.test(rest)) ? "objs" : sec==="big" ? "big" : sec==="skip" ? "skip" : sec==="ex" ? "ex" : sec==="miss" ? "miss" : sec==="work" ? "work" : "facts";
         if(rest) start(k, rest); else { flush(); stmt = {k, s:""}; }
         continue;
       }
@@ -112,7 +114,7 @@ const LockedCourse = (()=>{
       const body = clean(l.replace(/^\s*(?:[-*•◦▪▸►‣–—§\uf0a7]|\(?\d{1,2}[.)]|\(?[a-h][.)])\s+/,""));
       // a statement that wraps onto the next line
       if(stmt && !isBullet && (stmt.s==="" || !/[.!?:]$/.test(stmt.s) || /^[a-z(,;]/.test(body)) && !(TITLEISH(l) && /[.!?]$/.test(stmt.s))){ stmt.s += (stmt.s ? " " : "") + body; continue; }
-      const k = sec==="obj" ? "objs" : sec==="fact" ? "facts" : sec==="big" ? "big" : sec==="ex" ? "ex" : sec==="skip" ? "skip" : (VERB.test(body) && wc(body) <= 30 ? "objs" : "loose");
+      const k = sec==="obj" ? "objs" : sec==="fact" ? "facts" : sec==="big" ? "big" : sec==="ex" ? "ex" : sec==="skip" ? "skip" : sec==="miss" ? "miss" : sec==="work" ? "work" : (VERB.test(body) && wc(body) <= 30 ? "objs" : "loose");
       start(k, body);
     }
     flush();
@@ -133,7 +135,7 @@ const LockedCourse = (()=>{
     // nothing that looks like a curriculum: headings become topics in one "Everything" unit
     if(!out.length){
       const p = P.parse(text);
-      const topics = p.topics.map((t,i)=>tidy({n:`1.${i+1}`, t:t.t, objs:[], facts:(t.text||"").split("\n").map(s=>clean(s.replace(/^\s*(?:[-*•◦▪▸►‣–—§\uf0a7]|\d{1,2}[.)])\s+/,""))).filter(s=>s.length>12), big:[], ex:[], skip:[], loose:[]}));
+      const topics = p.topics.map((t,i)=>tidy({n:`1.${i+1}`, t:t.t, objs:[], facts:(t.text||"").split("\n").map(s=>clean(s.replace(/^\s*(?:[-*•◦▪▸►‣–—§\uf0a7]|\d{1,2}[.)])\s+/,""))).filter(s=>s.length>12), big:[], ex:[], skip:[], miss:[], work:[], loose:[]}));
       if(topics.length) out = [{n:1, t:"Everything", weight:"", topics, flat:true}];
     }
     return {units:out};
@@ -145,7 +147,7 @@ const LockedCourse = (()=>{
     const objs = dedupe(tp.objs).filter(s=>s.length >= 8).map(s=>s.replace(/^(students will(?: be able to)?|swbat|i can|be able to)\s*/i,"").replace(/^./, c=>c.toUpperCase()));
     const ex = splitList(dedupe(tp.ex));
     const terms = keyTerms(facts, ex, tp.t);
-    return {n:tp.n, whole:tp.whole || undefined, t:clean(tp.t).replace(/[:.]$/,"") || `Topic ${tp.n}`, objs:objs.slice(0, 8), facts:facts.slice(0, 14), big:dedupe(tp.big).slice(0, 3), ex:ex.slice(0, 24), skip:dedupe(tp.skip).slice(0, 4), terms};
+    return {n:tp.n, whole:tp.whole || undefined, t:clean(tp.t).replace(/[:.]$/,"") || `Topic ${tp.n}`, objs:objs.slice(0, 8), facts:facts.slice(0, 14), big:dedupe(tp.big).slice(0, 3), ex:ex.slice(0, 24), skip:dedupe(tp.skip).slice(0, 4), miss:dedupe(tp.miss||[]).slice(0, 6), work:dedupe(tp.work||[]).slice(0, 3), terms};
   }
   const STOPW = new Set("The A An And Or But Of To In On At For With By From As Is Are Was Were This That These Those It Its Their They He She His Her We Our You Your In Although However While When After Before During Many Some Most Each Both Such Other New Students Explain Describe Identify Compare".split(" "));
   function keyTerms(facts, ex, title){
@@ -224,6 +226,18 @@ const LockedCourse = (()=>{
         || (f.match(/\b(1[5-9][0-9]{2}|20[0-9]{2})\b/)||[])[0];
       if(!hit) continue;
       out.push({type:"cloze", q:f.replace(new RegExp("\\b"+esc(hit)+"\\b"), "_____"), a:hit, topic:tp.n}); cz++;
+    }
+    // common mistakes and worked examples: "Saying X. Actually Y." → what's wrong with X?
+    const split = (x)=>{ const m = x.match(/^(.{12,}?[a-z0-9)”"²³%°][.?!])\s+(.{8,})$/i); return m ? [m[1], m[2]] : null; };
+    (tp.miss||[]).forEach(m=>{ const p = split(m); if(p) out.push({type:"cloze", q:"What's the mix-up? " + p[0], a:p[1], topic:tp.n}); });
+    (tp.work||[]).forEach(m=>{ const p = split(m); if(p && /\d|\?$|^Explain/.test(p[0])) out.push({type:"cloze", q:"Try it: " + p[0], a:p[1], topic:tp.n}); });
+    // not many cards yet: finish the sentence ("Opportunity cost is _____")
+    let more = out.filter(x=>x.type!=="q").length + (mine||[]).length;
+    for(const f of tp.facts) for(const cl of f.split(/;\s+|(?<=[a-z0-9)’”][.])\s+(?=[A-Z])/)){
+      if(more >= 6) break;
+      const m = cl.match(/^(.{3,70}?\b(?:is|are|means|mean|says|uses|use|needs|need|shows|show|gives|give|comes? from|made|makes?|led to|builds?|lower|raises?|causes?|caused|tells?|happens?|measures?|asks?|has|have|covers?|adds?|starts?|ended|argued|wanted|splits?|moves?|equals|=))\s+(.{8,130}?)\.?$/);
+      if(!m || m[2].split(" ").length < 2 || /^(them|you|it)\b/i.test(m[2]) || /^(it|they|this|these|that|he|she|and|but|so|if|when|then)\b/i.test(m[1]) || out.some(o=>o.q.replace("_____", o.a)===f && o.type==="cloze" && f===cl)) continue;
+      out.push({type:"cloze", q:m[1].replace(/^[a-z](?=[a-z]* )/, c=>c.toUpperCase()) + " _____", a:m[2], topic:tp.n}); more++;
     }
     (mine||[]).forEach(c=>out.push({type:"card", q:c.q, a:c.a, topic:tp.n}));
     return out;

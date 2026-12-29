@@ -32,8 +32,10 @@ const IC = {
   slides:'<rect x="3.5" y="5" width="17" height="11" rx="1.5"/><path d="M12 16v4M8.5 20h7"/>', text:'<path d="M5 6h14M5 10h14M5 14h9M5 18h6"/>', image:'<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 16l-5-5L6 19"/>',
   ai:'<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/>', notes:'<path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/>',
   edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>', trash:'<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>',
-  play:'<path d="M8 5.5v13l10.5-6.5z"/>', check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>', clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', move:'<path d="M5 12h14M14 7l5 5-5 5"/>',
+  learn:LIC.learn, play:'<path d="M8 5.5v13l10.5-6.5z"/>', check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>', clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', move:'<path d="M5 12h14M14 7l5 5-5 5"/>',
   // techniques
+  worked:'<path d="M5 4.5h14v15H5z"/><path d="M8.5 9h7M8.5 12.5h4"/><path d="M12.5 16l1.3 1.3 2.7-2.8"/>', dual:'<rect x="3.5" y="4.5" width="7" height="5" rx="1.2"/><rect x="13.5" y="14.5" width="7" height="5" rx="1.2"/><path d="M7 9.5V17h6.5M11 14.8l2.5 2.2-2.5 2.2"/>',
+  examples:'<circle cx="8" cy="8" r="4"/><rect x="12.5" y="12.5" width="7.5" height="7.5" rx="1.5"/><path d="M15 6h5M4 17.5h5"/>', evidence:'<path d="M5 20V5.5A1.5 1.5 0 0 1 6.5 4H18v16l-6.5-4z"/><path d="M9 8h5M9 11h5"/>',
   flash:'<rect x="3.5" y="6.5" width="13" height="10" rx="1.8"/><path d="M7.5 6.5V5a1.5 1.5 0 0 1 1.5-1.5h10A1.5 1.5 0 0 1 20.5 5v8a1.5 1.5 0 0 1-1.5 1.5h-2.5"/>',
   recall:'<path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><circle cx="12" cy="17" r=".6" fill="currentColor"/><circle cx="12" cy="12" r="9"/>',
   practice:'<path d="M5 4.5h14v15H5z"/><path d="M8.5 9l1.3 1.3L12.5 7.5M8.5 15l1.3 1.3 2.7-2.8M14.5 9h2M14.5 15h2"/>',
@@ -66,7 +68,13 @@ const TECH = {
   essay:{t:"Timed essay", ev:"strong", eng:"write", needs:"topic", what:"One full essay, timed and closed-notes, then grade it with a simple rubric.", how:"Plan for a few minutes, then write. Don't stop to look things up.", why:"Practice testing for writing: you pull evidence from memory and organize it under time pressure."},
   produce:{t:"Say it in the language", ev:"good", eng:"cards", needs:"cards", what:"Flashcards backwards: see the meaning, produce the word or phrase yourself.", how:"Say or type it before you flip. Then make a sentence with it out loud.", why:"Recognizing a word and producing it are different skills. Producing is the harder one, and tests ask for it."},
 };
-const TECH_ORDER = ["recall","flash","practice","test","interleave","blurt","feynman","elab","selfexp","mistakes","map","outline","essay","produce"];
+TECH.learn = {t:"Learn it", ev:"good", eng:"learn", needs:"topic", what:"Read one topic's notes, then check yourself on it right away.", how:"Read it slowly once. Then close it and answer a few quick questions or explain it in your own words.", why:"Studying something and then testing yourself on it right away locks it in far better than reading it twice."};
+// these four used to be swapped for something else when your Lock In plan asked for them; now they run as themselves
+TECH.worked = {t:"Worked examples", ev:"good", eng:"worked", needs:"topic", what:"See a solved problem one step at a time, then do one just like it alone.", how:"Guess each step before you show it. Then do the twin problem with no help.", why:"When a type of problem is new, seeing how it's done and then copying the method beats being stuck (the worked-example effect)."};
+TECH.dual = {t:"Draw it", ev:"some", eng:"guided", needs:"topic", what:"Turn a topic into a diagram, timeline or flowchart, then explain the picture.", how:"Boxes and arrows, no full sentences. Then explain it without your notes.", why:"Words and pictures together give you two ways to remember it."};
+TECH.examples = {t:"Real examples", ev:"some", eng:"guided", needs:"topic", what:"Find two real examples of an idea and say why each one fits.", how:"Write the idea, two different examples, and one thing that isn't an example.", why:"Examples are easier to picture than ideas, and comparing two shows you what the idea really is."};
+TECH.evidence = {t:"Evidence bank", ev:"good", eng:"guided", needs:"topic", what:"Collect specific facts or quotes by theme, with what each one proves.", how:"2 or 3 per theme. Then cover them and say them back.", why:"In a timed essay you can only use evidence you remember."};
+const TECH_ORDER = ["worked","recall","flash","practice","test","interleave","blurt","feynman","elab","selfexp","mistakes","map","outline","evidence","essay","dual","examples","produce"];
 const EV = {strong:"Strong evidence", good:"Good evidence", some:"Some evidence"};
 // same six types of class as Lock In's study plans (Settings keys there: math / science / memory / writing / language / general)
 const KINDS = {math:{t:"Quantitative", ex:"math, physics, stats"}, science:{t:"Conceptual", ex:"bio, chem, earth sci"}, memory:{t:"Factual", ex:"history, gov, terms"},
@@ -74,14 +82,14 @@ const KINDS = {math:{t:"Quantitative", ex:"math, physics, stats"}, science:{t:"C
 const STAGES = {new:{t:"Just learning it", s:"New to me"}, some:{t:"Sort of know it", s:"Some gaps"}, solid:{t:"Pretty solid", s:"Need practice"}, cram:{t:"Test is soon", s:"Last push"}};
 // what to do for each type of class and where you're at (first technique gets a bit more time)
 const RECS = {
-  math:{new:["selfexp","practice"], some:["practice","interleave"], solid:["interleave","test"], cram:["mistakes","test"]},
+  math:{new:["worked","practice"], some:["practice","interleave"], solid:["interleave","test"], cram:["mistakes","test"]},
   science:{new:["feynman","recall"], some:["blurt","recall"], solid:["interleave","test"], cram:["mistakes","flash"]},
   memory:{new:["elab","flash"], some:["flash","blurt"], solid:["flash","test"], cram:["flash","mistakes"]},
-  writing:{new:["map","outline"], some:["outline","essay"], solid:["essay","outline"], cram:["outline","blurt"]},
+  writing:{new:["evidence","outline"], some:["outline","essay"], solid:["essay","outline"], cram:["outline","blurt"]},
   language:{new:["flash","produce"], some:["produce","recall"], solid:["recall","test"], cram:["flash","produce"]},
   general:{new:["feynman","recall"], some:["blurt","recall"], solid:["interleave","test"], cram:["mistakes","flash"]},
 };
-const RX_KIND = [["writing",/essay|\bdbq\b|\bleq\b|english|\blit\b|literature|rhetoric/i],["language",/spanish|french|german|chinese|mandarin|japanese|korean|latin\b|italian|language/i],["math",/math|calc|algebra|geometr|trig|\bstat|physics|accounting|coding|program/i],["science",/bio|chem|science|anatomy|earth|environment|astro/i],["memory",/hist|\bgov|civics|psych|geograph|econ|vocab|terms/i]];
+const RX_KIND = [["writing",/essay|\bdbq\b|\bleq\b|english|\blit\b|literature|rhetoric/i],["language",/spanish|french|german|chinese|mandarin|japanese|korean|latin\b|italian|language/i],["math",/math|calc|algebra|geometr|trig|\bstats?\b|statistic|physics|accounting|coding|program/i],["science",/bio|chem|science|anatomy|earth|environment|astro/i],["memory",/hist|\bgov|civics|psych|geograph|econ|vocab|terms/i]];
 
 // ----- data -----
 let L = {mats:[], prog:{}, log:[], prefs:{}};      // Locked's own data (chrome.storage "locked")
@@ -89,8 +97,9 @@ let TESTS = [], FILES = [], TASKS = [];
 let cur = "";                                     // the test you're studying for ("" = just studying)
 const params = new URLSearchParams(location.search);
 async function loadAll(){
-  const v = await sget(["locked","lockedTests","fileNotes","tasks","lockedCourses","lockedClasses"]);
-  L = {mats:[], prog:{}, log:[], prefs:{}, ...(v.locked||{})};
+  const v = await sget(["locked","lockedTests","fileNotes","tasks","lockedCourses","lockedClasses","easyOn","easyMin"]);
+  EASY_ON = v.easyOn!==false; EASY_MIN = v.easyMin || 5;
+  L = {mats:[], prog:{}, log:[], prefs:{}, learn:{}, ...(v.locked||{})};
   COURSES = v.lockedCourses || {}; CLASS_LIST = v.lockedClasses || [];
   TESTS = (v.lockedTests||[]).filter(t=>t && t.uid); FILES = v.fileNotes||[]; TASKS = v.tasks||[];
 }
@@ -99,18 +108,29 @@ const saveL = ()=>{ clearTimeout(saving); return new Promise(res=>{ saving = set
 // a small summary Lock In reads (it never loads Locked's full data on a new tab)
 async function writeSummary(){
   const out = {}, dk = today(), sc = SCOPE; SCOPE = null;
-  for(const t of [...TESTS.map(t=>t.uid), ""]){
+  // remember tests after they're over, so their cards can keep coming back for spaced review (finals, AP exams)
+  L.past = L.past || {}; let pastNew = false;
+  for(const t of TESTS){ const p = L.past[t.uid]; if(!p || p.name!==t.name || p.dk!==t.dk){ L.past[t.uid] = {uid:t.uid, name:t.name, dk:t.dk, kind:t.kind, cls:t.cls||""}; pastNew = true; } }
+  const uids = [...new Set([...TESTS.map(t=>t.uid), ...L.mats.map(m=>m.test||"").filter(u=>u && L.past[u]), ""])];
+  for(const t of uids){
     const logs = L.log.filter(l=>l.test===t), items = itemsFor(t, "card");
     const due = items.filter(i=>{ const p = L.prog[i.id]; return !p || p.due <= dk; }).length;
     const scored = logs.filter(l=>l.score!=null).slice(-5);
     if(!logs.length && !items.length) continue;
+    // spaced review: cards you've already seen that are due now, and how many come due on each later day
+    let rev = 0; const revAt = {};
+    for(const i of items){ const p = L.prog[i.id]; if(!p || !p.due) continue; if(p.due <= dk) rev++; else revAt[p.due] = (revAt[p.due]||0) + 1; }
+    const info = test(t) || {};
     out[t||"_"] = {n:logs.length, min:Math.round(logs.reduce((a,l)=>a+(l.min||0),0)), last:logs.length ? logs[logs.length-1].dk : "", lastTech:logs.length ? TECH[logs[logs.length-1].tech]?.t : "",
-      score:scored.length ? Math.round(scored.reduce((a,l)=>a+l.score,0)/scored.length*100) : null, cards:items.length, due};
+      score:scored.length ? Math.round(scored.reduce((a,l)=>a+l.score,0)/scored.length*100) : null, cards:items.length, due,
+      rev, revAt, revDk:dk, name:info.name || "", cls:info.cls || "", past:!!info.past};
   }
   SCOPE = sc;
+  if(pastNew) await sset({locked:L});
   await sset({lockedLog:out});
 }
-const test = (u)=> TESTS.find(t=>t.uid===(u??cur)) || null;
+const test = (u)=>{ u = u ?? cur; const t = TESTS.find(t=>t.uid===u); if(t) return t;
+  const p = u && (L.past||{})[u]; return p ? {...p, days:daysTo(p.dk), plan:[], past:true} : null; };   // a test that's over (its cards still come back for review)
 const matsFor = (t)=> L.mats.filter(m=>(m.test||"")===(t??cur));
 // every study item for a test. type: "card" = has an answer (cards + fill-ins), "qs" = worksheet questions, "all"
 function itemsFor(t, type){
@@ -133,38 +153,48 @@ function toast(msg, ms){ const t = $("toast"); t.innerHTML = msg; t.hidden = fal
 
 // ===== the home screen =====
 function renderTests(){
-  const chips = TESTS.filter(t=>t.days>=0).sort((a,b)=>a.dk<b.dk?-1:1).map(t=>`<button class="tchip ${t.uid===cur && VIEW!=="classes"?"on":""}" data-t="${esc(t.uid)}"><b>${esc(t.name)}</b><span>${t.days===0?"today":t.days===1?"tomorrow":dayName(t.dk).split(",")[0]+" · "+t.days+"d"}</span></button>`).join("");
-  $("tests").innerHTML = chips + `<button class="tchip ${cur==="" && VIEW!=="classes"?"on":""}" data-t=""><b>Just studying</b><span>no test</span></button>`;
+  const chips = TESTS.filter(t=>t.days>=0).sort((a,b)=>a.dk<b.dk?-1:1).map(t=>`<button class="tchip ${t.uid===cur && VIEW==="home"?"on":""}" data-t="${esc(t.uid)}"><b>${esc(t.name)}</b><span>${t.days===0?"today":t.days===1?"tomorrow":dayName(t.dk).split(",")[0]+" · "+t.days+"d"}</span></button>`).join("");
+  // tests that are over but still have cards due for spaced review
+  const dk = today(), live = new Set(TESTS.filter(t=>t.days>=0).map(t=>t.uid));
+  const old = Object.values(L.past||{}).filter(p=>!live.has(p.uid) && (p.uid===cur || itemsFor(p.uid, "card").some(i=>{ const g = L.prog[i.id]; return g && g.due && g.due <= dk; })))
+    .map(p=>{ const n = itemsFor(p.uid, "card").filter(i=>{ const g = L.prog[i.id]; return g && g.due && g.due <= dk; }).length;
+      return `<button class="tchip rv ${p.uid===cur && VIEW==="home"?"on":""}" data-t="${esc(p.uid)}" title="This test is over. Reviewing its cards now and then keeps it fresh for the final"><b>${esc(p.name)}</b><span>${n ? `review · ${n} card${n>1?"s":""} due` : "review · nothing due"}</span></button>`; }).join("");
+  $("tests").innerHTML = chips + old + `<button class="tchip ${cur==="" && VIEW==="home"?"on":""}" data-t=""><b>Just studying</b><span>no test</span></button>`;
 }
 function renderHero(){
   const t = test(), dk = today(), logs = L.log.filter(l=>l.test===cur), cards = itemsFor(cur, "card");
   const due = cards.filter(i=>{ const p = L.prog[i.id]; return !p || p.due <= dk; }).length, learned = cards.filter(i=>(L.prog[i.id]||{}).box>=3).length;
   const step = t && (t.plan||[]).find(p=>p.date===dk && !p.done);
   const scored = logs.filter(l=>l.score!=null).slice(-5), avg = scored.length ? Math.round(scored.reduce((a,l)=>a+l.score,0)/scored.length*100) : null;
-  const when = t ? (t.days===0 ? "Today" : t.days===1 ? "Tomorrow" : `${dayName(t.dk)} · in ${t.days} days`) : "";
+  const when = t ? (t.days<0 ? "Test is over · spaced review keeps it fresh for the final" : t.days===0 ? "Today" : t.days===1 ? "Tomorrow" : `${dayName(t.dk)} · in ${t.days} days`) : "";
   $("heroCard").innerHTML = `
-    <div class="hero-main"><div class="kick">${t ? "Studying for" : "Locked"}</div><h1>${t ? esc(t.name) : "Study anything"}</h1>
-      <div class="muted">${t ? `${when} · ${KINDS[kindOf()].t}${t.topics ? " · "+esc(t.topics) : ""}` : "Upload your notes or a worksheet and pick how you want to study. Pick a test up top to link it to Lock In."}</div>
-      ${step ? `<div class="today-step"><span>${I(IC[TECH[normTech(step.tech)]?.eng ? normTech(step.tech) : "recall"] || IC.recall, 18)}</span><div class="grow"><b>Today in your Lock In plan</b><div class="small muted">${esc(TECH[normTech(step.tech)] ? TECH[normTech(step.tech)].t : step.text)} · ${step.len||30} min</div></div><button class="primary" data-plan="${esc(step.id)}">${I(IC.play,14)} Start it</button></div>` : ""}
+    <div class="hero-main"><div class="kick">${t ? (t.days<0 ? "Reviewing" : "Studying for") : "Locked"}</div><h1>${t ? esc(t.name) : "Study anything"}</h1>
+      <div class="muted">${t ? `${when} · ${KINDS[kindOf()].t}${t.topics ? " · "+esc(t.topics) : ""}` : (Object.keys(COURSES).some(k=>(COURSES[k].units||[]).length) ? "Keep learning your classes below, or upload notes or a worksheet and pick how you want to study." : "Upload your notes or a worksheet and pick how you want to study.") + " Pick a test up top to link it to Lock In."}</div>
+      ${step ? `<div class="today-step"><span>${I(IC[TECH[normTech(step.tech)]?.eng ? normTech(step.tech) : "recall"] || IC.recall, 18)}</span><div class="grow"><b>Today in your Lock In plan</b><div class="small muted">${esc(TECH[normTech(step.tech)] ? TECH[normTech(step.tech)].t : step.text)} · ${step.len||30} min</div></div>${EASY_ON ? `<button class="ghost" data-plan="${esc(step.id)}" data-easy="1" title="Only ${EASY_MIN} minutes. After that you can stop or keep going">Just ${EASY_MIN} min</button>` : ""}<button class="primary" data-plan="${esc(step.id)}">${I(IC.play,14)} Start it</button></div>`
+        : !EASY_ON ? "" : (()=>{ const p = easyPick(); return `<div class="today-step"><span>${I(IC[p.tech]||IC.recall, 18)}</span><div class="grow"><b>Can't get started?</b><div class="small muted">${esc(p.label)}. Only ${EASY_MIN} minutes, then stop or keep going.</div></div><button class="primary" id="easyGo">${I(IC.play,14)} Just ${EASY_MIN} min</button></div>`; })()}
     </div>
     <div class="stats">
       <div><b>${cards.length}</b><span>cards</span></div><div><b>${due}</b><span>due today</span></div><div><b>${learned}</b><span>learned</span></div>
       <div><b>${logs.length}</b><span>sessions</span></div><div><b>${avg==null ? "–" : avg+"%"}</b><span>recent score</span></div>
-    </div>
-    <div class="knowt-row">${cards.length ? `<button class="ghost mini" id="toKnowt" title="Copies your cards so you can paste them into Knowt">${I('<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M5 14v5.5h14V14"/>',14)} Send ${cards.length} card${cards.length>1?"s":""} to Knowt</button>` : ""}<a class="link small" href="https://knowt.com" target="_blank" rel="noopener">Open Knowt ↗</a></div>`;
+    </div>`;
 }
-// Knowt (knowt.com) has no way for other apps to add cards, so: copy them as "term [tab] definition" lines,
-// open Knowt, and show the 4 clicks to paste them in (green + → Flashcards → Import manually → paste)
-async function sendToKnowt(){
-  const cards = itemsFor(cur, "card"); if(!cards.length) return;
-  const clean = s=>String(s||"").replace(/[\t\r\n]+/g, " ").trim();
-  const txt = cards.map(c=>clean(c.q)+"\t"+clean(c.a)).join("\n");
-  try{ await navigator.clipboard.writeText(txt); }catch(e){ toast("Couldn't copy. Try again."); return; }
-  window.open("https://knowt.com", "_blank", "noopener");
-  toast(`Copied <b>${cards.length}</b> cards. In Knowt: green <b>+</b> → Flashcards → <b>Import manually</b> → paste, then pick <b>Tab</b> between term and definition and <b>New line</b> between cards.`, 12000);
+// "Just 5 min": Locked picks what to do, so there's nothing to decide. For a test: the first technique it'd recommend.
+// Just studying: the class you've gone the longest without.
+let EASY_MIN = 5, EASY_ON = true;                 // Lock In's Settings → Focus → Easy start
+function easyPick(){
+  if(!test()){
+    const last = n=> Math.max(0, ...L.log.filter(l=>l.test==="class:"+n).map(l=>l.at||0));
+    const cls = allClasses().filter(n=>((courseOf(n)||{}).units||[]).length).sort((a,b)=>last(a)-last(b)).find(n=>learnSteps(n, EASY_MIN).length);
+    if(cls) return {cls, tech:learnSteps(cls, EASY_MIN)[0].tech, label:`${cls}: ${TECH[learnSteps(cls, EASY_MIN)[0].tech].t.toLowerCase()}`};
+  }
+  const tech = recPlan(kindOf(), stageGuess(), EASY_MIN)[0].tech; return {tech, label:TECH[tech].t};
+}
+function easyGo(){
+  const p = easyPick(); if(!p.cls) return startSession([{tech:p.tech, min:EASY_MIN}], {easy:true});
+  const s = learnSteps(p.cls, EASY_MIN)[0]; SCOPE = {cls:p.cls, topics:s.scope}; startSession([{...s, min:EASY_MIN}], {easy:true});
 }
 // Lock In's plan uses a few techniques Locked runs a little differently
-function normTech(k){ return ({teach:"feynman", cornell:"recall", worked:"selfexp", dual:"feynman", examples:"elab", evidence:"blurt", rubric:"essay", review:"flash", custom:"recall"})[k] || k; }
+function normTech(k){ return ({teach:"feynman", cornell:"recall", rubric:"essay", review:"flash", custom:"recall"})[k] || k; }
 function matLine(m){
   const its = m.items||[], cards = its.filter(i=>i.a && (i.type==="card"||i.type==="cloze")).length, qs = its.filter(i=>i.type==="q").length, tps = (m.topics||[]).length;
   const bits = [cards && `${cards} card${cards>1?"s":""}`, qs && `${qs} question${qs>1?"s":""}`, tps && `${tps} topic${tps>1?"s":""}`].filter(Boolean);
@@ -175,13 +205,15 @@ function renderMats(){
   $("matCount").textContent = ms.length ? `${ms.length} thing${ms.length>1?"s":""}` : "";
   $("mats").innerHTML = ms.map(m=>`<div class="mat" data-m="${m.id}"><span class="mat-ic">${I(IC[m.kind]||IC.text, 18)}</span>
       <div class="grow"><b>${esc(m.title)}</b><div class="small muted">${matLine(m)}</div></div>
-      <button class="icon mat-open" title="See and edit">${I(IC.edit)}</button>
+      ${m.kind!=="image" || m.text ? `<button class="ghost mini mat-notes" title="Study notes made from it">${I(IC2.book,14)} Notes</button>` : ""}
+      <button class="icon mat-open" title="See and edit the cards">${I(IC.edit)}</button>
       ${TESTS.length ? `<button class="icon mat-move" title="Use it for another test">${I(IC.move)}</button>` : ""}
       <button class="icon mat-del" title="Remove">${I(IC.trash)}</button></div>`).join("")
-    || `<div class="empty small muted">Nothing here yet. Add a worksheet, your notes, a study guide or a Quizlet export, and Locked turns it into flashcards, questions and topics.</div>`;
+    || `<div class="empty small muted">Nothing here yet. Add a worksheet, your notes, slides, a study guide or a Quizlet export, and Locked turns it into study notes, flashcards and questions.</div>`;
+  $("allNotes").hidden = ms.filter(m=>m.kind!=="image" || m.text).length < 2;
 }
 let ask = {stage:null, min:null};
-function stageGuess(){ const t = test(); if(!t) return "some"; if(t.days<=1) return "cram"; const logs = L.log.filter(l=>l.test===cur).length; return logs ? (t.days<=3 ? "solid" : "some") : "new"; }
+function stageGuess(){ const t = test(); if(!t) return "some"; if(t.days<0) return "solid"; if(t.days<=1) return "cram"; const logs = L.log.filter(l=>l.test===cur).length; return logs ? (t.days<=3 ? "solid" : "some") : "new"; }
 function renderAsk(){
   const kind = kindOf(), stage = ask.stage || stageGuess(), t = test(), step = t && (t.plan||[]).find(p=>p.date===today() && !p.done), min = ask.min || (step && step.len) || 30;
   const plan = recPlan(kind, stage, min);
@@ -190,14 +222,18 @@ function renderAsk(){
     <div class="q"><div class="ql">Where are you at with it?</div><div class="opts">${Object.entries(STAGES).map(([k,v])=>`<button class="opt ${k===stage?"on":""}" data-stage="${k}"><b>${v.t}</b><small>${v.s}</small></button>`).join("")}</div></div>
     <div class="q"><div class="ql">How much time do you have?</div><div class="opts mins">${[10,20,30,45,60].map(n=>`<button class="opt ${n===min?"on":""}" data-min="${n}"><b>${n} min</b></button>`).join("")}</div></div>
     <div class="plan"><div class="ql">Your session</div>
-      ${plan.map((p,i)=>`<div class="pstep"><span class="pn">${i+1}</span><span class="pic">${I(IC[p.tech],18)}</span><div class="grow"><b>${TECH[p.tech].t}</b> <span class="muted small">· ${p.min} min</span><div class="small muted">${esc(p.note || TECH[p.tech].what)}</div></div></div>`).join("")}
-      <div class="plan-foot"><span class="small muted">${esc(planWhy(kind, stage))}</span><button class="primary" id="startPlan">${I(IC.play,14)} Start</button></div>
+      ${plan.map((p,i)=>`<div class="pstep"><span class="pn">${i+1}</span><span class="pic">${I(IC[p.tech],18)}</span><div class="grow"><b>${TECH[p.tech].t}</b> <span class="muted small">· ${p.min} min</span><div class="small muted">${esc(p.note || firstStep(p.tech))}</div></div></div>`).join("")}
+      <div class="plan-foot"><span class="small muted">${esc(planWhy(topicKind(kind), stage))}</span><button class="primary" id="startPlan">${I(IC.play,14)} Start</button></div>
     </div>`;
 }
+// "Start by…": the first thing you'd actually do, for this class
+function firstStep(k){ const x = howFor(k); return x ? x.steps[0] : TECH[k].what; }
 function planWhy(kind, stage){
   return ({new:"New stuff: first understand it, then pull it back out of memory.", some:"You know some of it: find the gaps fast, then drill them.", solid:"You know it: practice like the real test, mixed and timed.", cram:"Close to the test: fix what you've missed and do quick reviews. Then sleep."})[stage]
     + ({math:" Quantitative classes reward doing problems, not reading.", science:" Conceptual classes need you to explain how things connect.", memory:" Factual classes: lots of short, spaced flashcard reviews.", writing:" Qualitative classes: practice writing, not rereading.", language:" Languages: say and write it yourself, not just recognize it.", general:""})[kind];
 }
+// the type of class to go by for this topic: a chem test on stoichiometry is a problems test
+function topicKind(kind){ const x = Apply.get(howCtx("recall")); return x && x.sure ? ({calc:"math", facts:"memory", essay:"writing", gram:"language"})[x.mode] || kind : kind; }
 // pick techniques that work with what you've added (no cards yet → techniques that only need a topic)
 function canRun(k){
   const n = TECH[k].needs;
@@ -207,23 +243,31 @@ function canRun(k){
   return true;
 }
 function recPlan(kind, stage, min){
-  let seq = [...(RECS[kind]||RECS.general)[stage]];
+  const hw = Apply.get(howCtx("recall")), rk = topicKind(kind);
+  let seq = [...(RECS[rk]||RECS.general)[stage]];
   seq = seq.map(k=>{ if(canRun(k)) return k;
     if(k==="mistakes") return canRun("recall") ? "recall" : "blurt";
+    if((k==="practice" || k==="selfexp" || (hw && hw.mode==="calc" && TECH[k].needs==="cards")) && !canRun("recall") && Apply.worked(howCtx("worked")).length) return "worked";
     if(k==="practice" || k==="selfexp") return canRun("recall") ? "recall" : "feynman";
-    return TECH[k].needs==="cards" ? (kind==="writing" ? "outline" : seq.includes("feynman") ? "blurt" : "feynman") : k; });
+    return TECH[k].needs==="cards" ? (kind==="writing" ? "outline" : seq.includes("feynman") || (howFor("feynman")||{}).better ? "blurt" : "feynman") : k; });
   seq = seq.filter((k,i)=>seq.indexOf(k)===i);
+  if(seq.length===1 && seq[0]==="worked" && min > 15) seq.push("map");      // nothing uploaded yet: then list every type of problem and see which ones you can start
   if(min<=15 || seq.length===1) return [{tech:seq[0], min}];
   const a = Math.round(min*.55/5)*5 || 5;
   return [{tech:seq[0], min:a}, {tech:seq[1], min:min-a}];
 }
+let ALL_TECHS = false;                                     // the grid starts with the ones that fit your class
 function renderTechs(){
-  const kind = kindOf(), recd = new Set(Object.values(RECS[kind]).flat());
-  $("techs").innerHTML = TECH_ORDER.map(k=>{ const T = TECH[k], ok = canRun(k);
+  const kind = kindOf(), recd = new Set(Object.values(RECS[topicKind(kind)]||RECS.general).flat());
+  const rows = TECH_ORDER.map(k=>({k, x:howFor(k), ok:canRun(k)})), fits = rows.filter(r=>recd.has(r.k) && !(r.x && r.x.better)), rest = rows.filter(r=>!fits.includes(r));
+  fits.sort((a,b)=>b.ok-a.ok);                              // ones you can do right now first
+  const cardOf = ({k, x, ok}, fit)=>{ const T = TECH[k];
     return `<button class="tech ${ok?"":"off"}" data-tech="${k}" title="${ok ? "" : T.needs==="miss" ? "No mistakes yet. Nice." : "Add notes or a worksheet first"}">
-      <span class="tic">${I(IC[k],20)}</span><b>${T.t}</b>${recd.has(k) ? `<i class="fit">good for ${KINDS[kind].t.toLowerCase()}</i>` : ""}
+      <span class="tic">${I(IC[k],20)}</span><b>${T.t}</b>${fit ? `<i class="fit">good for ${KINDS[topicKind(kind)].t.toLowerCase()}</i>` : ""}
       <span class="small muted">${esc(T.what)}</span><span class="ev ev-${T.ev}">${EV[T.ev]}</span>
-      <span class="tmore" hidden><span><em>How</em>${esc(T.how)}</span><span><em>Why it works</em>${esc(T.why)}</span></span></button>`; }).join("");
+      <span class="tmore" hidden>${x ? `<span><em>How${x.subj==="general" ? "" : " in " + esc(x.subjT)}</em>${x.steps.map((s,i)=>`<span class="tst">${i+1}. ${esc(s)}</span>`).join("")}</span>` : `<span><em>How</em>${esc(T.how)}</span>`}<span><em>Why it works</em>${esc(T.why)}</span></span></button>`; };
+  $("techs").innerHTML = fits.map(r=>cardOf(r, true)).join("") + (ALL_TECHS ? rest.map(r=>cardOf(r)).join("") : "")
+    + `<button type="button" class="tech-all" id="techAll">${ALL_TECHS ? "Show fewer" : `Show ${rest.length} more`}</button>`;
 }
 function renderHist(){
   const logs = L.log.filter(l=>l.test===cur).slice(-12).reverse();
@@ -231,7 +275,7 @@ function renderHist(){
   $("histSum").textContent = logs.length ? `${Math.round(L.log.filter(l=>l.test===cur).reduce((a,l)=>a+(l.min||0),0))} min total` : "";
   $("hist").innerHTML = logs.map(l=>`<div class="hrow"><span class="pic">${I(IC[l.tech]||IC.recall,16)}</span><b>${esc(TECH[l.tech]?.t||l.tech)}</b><span class="muted small grow">${l.dk===today() ? "Today" : dayName(l.dk)} · ${Math.max(1,Math.round(l.min||0))} min${l.n ? ` · ${l.n} ${l.tech==="blurt"||l.tech==="map"||l.tech==="feynman" ? "key ideas" : "questions"}` : ""}</span>${l.score!=null ? `<span class="score ${l.score>=.8?"good":l.score>=.5?"mid":"low"}">${Math.round(l.score*100)}%</span>` : ""}</div>`).join("");
 }
-function renderHome(){ if(VIEW==="classes") return renderClasses(); renderTests(); renderHero(); renderNeed(); renderMats(); renderAsk(); renderTechs(); renderHist();
+function renderHome(){ if(VIEW==="classes") return renderClasses(); renderTests(); renderHero(); renderClassQs(); renderMisses(); renderNeed(); renderLearnHome(); renderMats(); renderAsk(); renderTechs(); renderHist();
   document.title = test() ? `Locked · ${test().name}` : "Locked"; }
 
 // ----- adding stuff -----
@@ -241,7 +285,8 @@ async function addMat(title, text, kind, img){
   if(img){ await idb.put(m.id, img); m.img = true; }
   L.mats.push(m); await saveL(); renderHome();
   const c = m.items.filter(i=>i.a).length, q = m.items.filter(i=>i.type==="q").length;
-  toast(kind==="image" ? `Added <b>${esc(m.title)}</b>. Open it to type what's on it.` : c+q ? `Found <b>${c}</b> cards and <b>${q}</b> questions in ${esc(m.title)}` : `Added <b>${esc(m.title)}</b> · ${m.topics.length} topics. Blurting and Feynman work with it now.`);
+  const nn = kind==="image" ? 0 : LockedNotes.make(m.text, {topics:m.topics, items:m.items}).length, rd = nn ? ` <button class="link" data-notes="${m.id}">Read the notes</button>` : "";
+  toast(kind==="image" ? `Added <b>${esc(m.title)}</b>. Open it to type what's on it.` : `Made notes from <b>${esc(m.title)}</b>${nn > 1 ? ` (${nn} topics)` : ""}${c+q ? ` · ${c} cards, ${q} questions` : ""}.${rd}`, nn ? 7000 : 3200);
   return m;
 }
 async function addFiles(files){
@@ -348,18 +393,23 @@ function openMove(id){
 // R = the session that's running: steps (techniques + minutes), which step, timer, results
 let R = null;
 function startSession(steps, opts){
-  R = {steps, i:0, results:[], task:(opts||{}).task || null, t0:Date.now()};
+  steps = steps.map(s=>({...s}));
+  R = {steps, i:0, results:[], how:{}, task:(opts||{}).task || null, easy:!!(opts||{}).easy, t0:Date.now()};
   $("home").hidden = true; $("classes").hidden = true; $("run").hidden = false; window.scrollTo(0,0);
   runStep();
 }
 function runStep(){
   const st = R.steps[R.i], T = TECH[st.tech];
   R.step = {tech:st.tech, min:st.min, start:Date.now(), n:0, right:0, missed:[]}; R.key = null;
-  $("run").innerHTML = `<div class="runbar"><span class="pic">${I(IC[st.tech],18)}</span><div class="grow"><b>${T.t}</b>${R.steps.length>1 ? `<span class="muted small"> · step ${R.i+1} of ${R.steps.length}</span>` : ""}<div class="small muted">${esc(T.how)}</div></div>
+  $("run").innerHTML = `<div class="runbar"><span class="pic">${I(IC[st.tech],18)}</span><div class="grow"><b>${T.t}</b>${R.steps.length>1 ? `<span class="muted small"> · step ${R.i+1} of ${R.steps.length}</span>` : ""}<div class="small muted">${esc(T.what)}</div></div>
       <span class="timer" id="timer" title="Time left">${I(IC.clock,15)}<span></span></span><button class="ghost mini" id="stepDone">${R.i < R.steps.length-1 ? "Next step" : "Finish"}</button><button class="icon" id="runX" title="Stop">${I(IC.x)}</button></div>
+    <section class="how" id="how" hidden></section>
     <div class="stage" id="stage"></div>`;
   tick(); clearInterval(R.iv); R.iv = setInterval(tick, 1000);
-  ({cards:runCards, quiz:runQuiz, test:runTest, write:runWrite})[T.eng](st);
+  stepScope(st);                                   // a class session's step can cover its own topics (locked-learn.js)
+  R.topicNow = ""; renderHow("", true);            // how to do this technique in this class (locked-apply.js)
+  ({cards:runCards, quiz:runQuiz, test:runTest, write:runWrite, learn:runLearn, worked:runWorked, guided:runGuided})[T.eng](st);
+  if($("wTopic")) renderHow(curTopic());
 }
 function tick(){
   if(!R || !R.step) return;
@@ -367,7 +417,7 @@ function tick(){
   const a = Math.abs(Math.round(left));
   el.querySelector("span").textContent = `${left<0?"+":""}${Math.floor(a/60)}:${pad(a%60)}`;
   el.classList.toggle("over", left < 0);
-  if(left < 0 && !R.step.warned){ R.step.warned = true; toast("Time's up for this part. Finish the one you're on, then move on."); }
+  if(left < 0 && !R.step.warned){ R.step.warned = true; toast(R.easy ? `That's your ${R.step.min} minutes. Keep going or hit Finish, both count.` : "Time's up for this part. Finish the one you're on, then move on."); }
 }
 function endStep(extra){
   if(!R) return;
@@ -377,6 +427,7 @@ function endStep(extra){
   R.results.push(s);
   L.log.push({id:uid(), test:SCOPE ? "class:"+SCOPE.cls : cur, tech:s.tech, at:Date.now(), dk:today(), min:Math.round(s.min*10)/10, n:s.n, score:s.score==null ? null : Math.round(s.score*100)/100});
   if(L.log.length > 400) L.log = L.log.slice(-400);
+  learnStepDone(R.steps[R.i], s);
   saveL();
   R.i++;
   if(R.i < R.steps.length && !(extra||{}).stop) runStep(); else showSummary();
@@ -439,7 +490,8 @@ function runCards(st){
 function runQuiz(st){
   const k = st.tech, stage = $("stage");
   let pool;
-  if(k==="practice"){ const qs = itemsFor(cur, "qs"); pool = qs.length ? qs : itemsFor(cur, "card"); }
+  if(st.pool) pool = poolItems(st.pool);            // a set list: questions from class, or this week's misses (locked-school.js)
+  else if(k==="practice"){ const qs = itemsFor(cur, "qs"); pool = qs.length ? qs : itemsFor(cur, "card"); }
   else if(k==="mistakes") pool = itemsFor(cur, "all").filter(i=>(L.prog[i.id]||{}).miss);
   else pool = itemsFor(cur, "card").concat(itemsFor(cur, "qs").filter(i=>i.type==="q"));
   if(k==="interleave"){                           // mixed: never the same topic twice in a row when it can be helped
@@ -450,7 +502,7 @@ function runQuiz(st){
   const cap = Math.max(5, Math.round(st.min * (k==="practice" ? .5 : 1.2)));
   pool = pool.slice(0, cap);
   if(!pool.length){ stage.innerHTML = `<div class="center"><h2>Nothing to quiz yet</h2><p class="muted">Add notes or a worksheet first.</p></div>`; return; }
-  let i = -1, answered = false;
+  let i = -1, answered = false, lastGiven = "";
   const img = matsFor().find(m=>m.img);
   function next(){
     i++; answered = false; const it = pool[i];
@@ -475,7 +527,8 @@ function runQuiz(st){
     rv.innerHTML = it.a ? `<div class="rv-l">Answer ${hint}</div><div class="rv-a">${esc(it.a)}</div>`
       : `<div class="rv-l">No answer key for this one</div>${line ? `<div class="small muted">From your notes:</div><div class="rv-a">${esc(line)}</div>` : `<div class="small muted">Check it with your notes, book or answer key.</div>`}`;
     const pre = sc==null ? -1 : sc>=.7 ? 2 : sc>=.35 ? 1 : 0;
-    stage.querySelector(".qfoot").innerHTML = `<span class="small muted grow">How did you do?</span><button class="g g0 ${pre===0?"sug":""}" data-g="0"><b>${it.a ? "Missed it" : "Stuck"}</b><small>1</small></button><button class="g g1 ${pre===1?"sug":""}" data-g="1"><b>Almost</b><small>2</small></button><button class="g g2 ${pre===2?"sug":""}" data-g="2"><b>Got it</b><small>3</small></button>`;
+    lastGiven = given;
+    stage.querySelector(".qfoot").innerHTML = `<span class="small muted grow">How did you do?</span>${sc!=null && sc>=.7 ? "" : askWhyBtn(it)}<button class="g g0 ${pre===0?"sug":""}" data-g="0"><b>${it.a ? "Missed it" : "Stuck"}</b><small>1</small></button><button class="g g1 ${pre===1?"sug":""}" data-g="1"><b>Almost</b><small>2</small></button><button class="g g2 ${pre===2?"sug":""}" data-g="2"><b>Got it</b><small>3</small></button>`;
   }
   function grade(g){
     if(!answered) return; const it = pool[i];
@@ -487,6 +540,7 @@ function runQuiz(st){
     if(e.target.closest("#qCheck")) return check();
     if(e.target.closest("#qSkip")) return next();
     if(e.target.closest("#qImg")) return showImg(img.id);
+    if(e.target.closest("[data-why]")) return askWhy(pool[i], lastGiven);
     const g = e.target.closest(".g"); if(g) grade(+g.dataset.g);
   };
   R.key = (e)=>{ if(e.key==="Enter" && !e.shiftKey && !answered){ e.preventDefault(); check(); } else if(answered && /^[123]$/.test(e.key)) grade(+e.key-1); };
@@ -511,10 +565,11 @@ function runTest(st){
       return {it, given, ok: sc!=null && sc>=.6}; });
     const draw = ()=>{ const right = res.filter(r=>r.ok).length;
       stage.innerHTML = `<div class="testp"><div class="tscore"><b>${right} / ${res.length}</b><span class="muted">${Math.round(right/res.length*100)}% · Locked guessed which ones are right. Tap any to fix it.</span></div>
-        ${res.map((r,j)=>`<button class="tr ${r.ok?"ok":"no"}" data-j="${j}"><span class="mark">${I(r.ok ? IC.check : IC.x, 15)}</span><div class="grow"><div class="qq sm">${esc(r.it.q)}</div><div class="small"><span class="muted">You:</span> ${esc(r.given||"(blank)")}</div><div class="small"><span class="muted">Answer:</span> ${esc(r.it.a)}</div></div></button>`).join("")}
+        ${res.map((r,j)=>`<button class="tr ${r.ok?"ok":"no"}" data-j="${j}"><span class="mark">${I(r.ok ? IC.check : IC.x, 15)}</span><div class="grow"><div class="qq sm">${esc(r.it.q)}</div><div class="small"><span class="muted">You:</span> ${esc(r.given||"(blank)")}</div><div class="small"><span class="muted">Answer:</span> ${esc(r.it.a)}</div>${r.ok ? "" : askWhyBtn(r.it, j)}</div></button>`).join("")}
         <div class="qfoot"><span class="grow small muted">Wrong ones go on your mistake list.</span><button class="primary" id="tDone">Done</button></div></div>`; };
     draw();
-    stage.onclick = (e)=>{ const b = e.target.closest(".tr"); if(b){ const r = res[+b.dataset.j]; r.ok = !r.ok; draw(); }
+    stage.onclick = (e)=>{ const w = e.target.closest("[data-why]"); if(w){ const r = res[+w.dataset.why]; return askWhy(r.it, r.given); }
+      const b = e.target.closest(".tr"); if(b){ const r = res[+b.dataset.j]; r.ok = !r.ok; draw(); }
       if(e.target.closest("#tDone")){ res.forEach(r=>setProg(r.it, r.ok ? 2 : 0)); R.step.missed = res.filter(r=>!r.ok).map(r=>r.it.q); endStep({n:res.length, right:res.filter(r=>r.ok).length}); } };
   };
 }
@@ -523,7 +578,7 @@ function runTest(st){
 function topicPicker(label, all){
   const tps = topicsFor();
   return `<div class="q"><div class="ql">${label}</div>${tps.length ? `<select class="in" id="wTopic">${all ? `<option value="*">All of it</option>` : ""}${tps.map(t=>`<option value="${esc(t.key)}">${esc(t.t)}</option>`).join("")}</select>` : ""}
-    <input class="in" id="wTopicOwn" placeholder="${tps.length ? "…or type your own topic" : "Type the topic (e.g. how ionic bonds form)"}"></div>`;
+    <input class="in" id="wTopicOwn" placeholder="${tps.length ? "…or type your own topic" : "Type the topic, and the steps above change to fit it"}"></div>`;
 }
 function pickedTopic(){
   const own = ($("wTopicOwn")||{}).value?.trim(), sel = ($("wTopic")||{}).value;
@@ -542,14 +597,14 @@ function runWrite(st){
   const k = st.tech, stage = $("stage");
   if(k==="blurt" || k==="map"){
     stage.innerHTML = `<div class="wcard">${k==="map" ? `<div class="ql">Everything you know about ${esc((test()||{}).name || "this")}</div>` : topicPicker("Pick a topic", true)}
-      <textarea class="in big" id="wText" rows="12" placeholder="${k==="map" ? "Go topic by topic. Write every fact, word, formula, date and idea you remember. No notes." : "Write everything you remember about it. Facts, words, steps, examples. Don't peek."}"></textarea>
+      <textarea class="in big" id="wText" rows="12" placeholder="${k==="map" ? "Go topic by topic. Write every fact, word, formula, date and idea you remember. No notes." : "Write everything you remember about it. Facts, words, steps, examples. Don't peek."}"></textarea>${startersHTML()}
       <div class="qfoot"><span class="small muted grow" id="wc">0 words</span><button class="primary" id="wCheck">Check what I missed</button></div></div>`;
     if(k==="map") stage.dataset.all = "1";
     const ta = $("wText"); ta.focus(); ta.oninput = ()=> $("wc").textContent = `${(ta.value.match(/\S+/g)||[]).length} words`;
     $("wCheck").onclick = ()=>{
       const tp = k==="map" ? (()=>{ const tps = topicsFor(); return {t:"Everything", text:tps.map(t=>`# ${t.t}\n${t.text}`).join("\n\n"), terms:uniq(tps.flatMap(t=>(t.terms||[]).slice(0,6))), all:tps}; })() : pickedTopic();
-      const cov = P.coverage(ta.value, tp.terms||[]);
-      const perTopic = tp.all ? tp.all.map(t=>({t:t.t, c:P.coverage(ta.value, (t.terms||[]).slice(0,6))})) : null;
+      const wrote = mine(ta.value), cov = P.coverage(wrote, tp.terms||[]);
+      const perTopic = tp.all ? tp.all.map(t=>({t:t.t, c:P.coverage(wrote, (t.terms||[]).slice(0,6))})) : null;
       stage.innerHTML = `<div class="wcard"><div class="covhead"><div class="ring" style="--p:${Math.round(cov.pct*100)}"><b>${tp.terms.length ? Math.round(cov.pct*100)+"%" : "–"}</b></div><div class="grow"><b>${tp.terms.length ? `You got ${cov.hit.length} of ${tp.terms.length} key ideas` : "Now check it against your notes"}</b><div class="small muted">${tp.terms.length ? "Key ideas come from the words that matter most in your notes. The highlighted ones in your notes are what you left out." : "Add notes to Locked and it'll check this for you."}</div></div></div>
         ${perTopic ? `<div class="ptopics">${perTopic.map(p=>`<div class="ptp"><span class="grow">${esc(p.t)}</span><span class="bar"><i style="width:${Math.round(p.c.pct*100)}%"></i></span><span class="small muted">${Math.round(p.c.pct*100)}%</span></div>`).join("")}</div>` : ""}
         ${cov.hit.length ? `<div class="chips">${cov.hit.map(x=>`<span class="chip ok">${esc(x)}</span>`).join("")}</div>` : ""}
@@ -566,14 +621,14 @@ function runWrite(st){
   }
   if(k==="feynman"){
     stage.innerHTML = `<div class="wcard">${topicPicker("What do you want to explain?")}<div class="ql">Explain it like you're teaching a 6th grader</div>
-      <textarea class="in big" id="wText" rows="10" placeholder="Simple words, short sentences. Use an example or comparison. If you'd have to use a big word, explain it."></textarea>
+      <textarea class="in big" id="wText" rows="10" placeholder="Simple words, short sentences. Use an example or comparison. If you'd have to use a big word, explain it."></textarea>${startersHTML()}
       <div class="jar small" id="jar"></div>
       <div class="qfoot"><span class="small muted grow" id="wc">0 words</span><button class="primary" id="fCheck">Check against my notes</button></div></div>`;
     const ta = $("wText"); ta.focus();
     ta.oninput = ()=>{ $("wc").textContent = `${(ta.value.match(/\S+/g)||[]).length} words`; const j = P.jargon(ta.value, pickedTopic().terms||[]);
       $("jar").innerHTML = j.length ? `Would a 6th grader get these? ${j.map(w=>`<span class="chip">${esc(w)}</span>`).join("")} Explain them or swap them for simpler words.` : ""; };
     $("fCheck").onclick = ()=>{
-      const tp = pickedTopic(), first = ta.value, c1 = P.coverage(first, tp.terms||[]);
+      const tp = pickedTopic(), first = ta.value, c1 = P.coverage(mine(first), tp.terms||[]);
       stage.innerHTML = `<div class="wcard"><div class="ql">Step 2 · Find your gaps</div>
         <div class="two"><div><div class="small muted">What you wrote</div><div class="mine">${esc(first)||"<i>(nothing)</i>"}</div></div><div><div class="small muted">Your notes ${tp.terms.length ? `· you covered ${c1.hit.length} of ${tp.terms.length} key ideas` : ""}</div>${notesPanel(tp, c1.miss)}</div></div>
         ${c1.miss.length ? `<div class="ql">Didn't come up</div><div class="chips">${c1.miss.map(x=>`<span class="chip no">${esc(x)}</span>`).join("")}</div>` : ""}
@@ -581,7 +636,7 @@ function runWrite(st){
         <input class="in" id="wAnal" placeholder="Sum it up in one sentence, or with a comparison (“It's like…”)">
         <div class="qfoot"><span class="grow"></span><button class="primary" id="fDone">Done</button></div></div>`;
       $("wText2").focus();
-      $("fDone").onclick = ()=>{ const c2 = P.coverage($("wText2").value + " " + $("wAnal").value + " " + first, tp.terms||[]);
+      $("fDone").onclick = ()=>{ const c2 = P.coverage($("wText2").value + " " + $("wAnal").value + " " + mine(first), tp.terms||[]);
         R.step.missed = c2.miss; endStep({n:tp.terms.length, right:c2.hit.length, score:tp.terms.length ? c2.pct : null, note:`${Math.round(c1.pct*100)}% → ${Math.round(c2.pct*100)}%`}); };
     };
     return;
@@ -592,9 +647,9 @@ function runWrite(st){
     let i = -1;
     const next = ()=>{ i++; const it = pool[i]; if(!it) return endStep();
       stage.innerHTML = `<div class="prog"><i style="width:${Math.round(i/pool.length*100)}%"></i></div><div class="small muted center-t">${i+1} of ${pool.length} · ${esc(it.topicName)}</div>
-        <div class="wcard">${k==="elab" ? `<div class="fact"><b>${esc(it.q)}</b>${it.a ? ` <span class="muted">→</span> ${esc(it.a)}` : ""}</div><div class="ql">Why is this true? How does it connect to something you already know?</div>`
+        <div class="wcard">${k==="elab" ? `<div class="fact"><b>${esc(it.q)}</b>${it.a ? ` <span class="muted">→</span> ${esc(it.a)}` : ""}</div><div class="ql" data-ask>${esc(curHow().ask)}</div>`
           : `<div class="fact"><b>${esc(it.q)}</b></div><div class="ql">Solve it, and explain each step: what you did and why</div>`}
-        <textarea class="in big" id="wText" rows="7" placeholder="${k==="elab" ? "Because… It connects to… It's like…" : "Step 1: … because …\nStep 2: … because …"}"></textarea>
+        <textarea class="in big" id="wText" rows="7" ${k==="elab" ? `placeholder="Because… and that's because… It's like…"` : `data-ph="steps" placeholder="${esc(phFor("steps"))}"`}></textarea>
         <div class="reveal" hidden></div>
         <div class="qfoot"><span class="grow"></span><button class="ghost" id="eShow">${k==="elab" ? "Check my notes" : "Check the answer"}</button></div></div>`;
       $("wText").focus(); };
@@ -645,15 +700,16 @@ async function showSummary(){
   const res = R.results, mins = Math.max(1, Math.round((Date.now()-R.t0)/60000)), t = test();
   const fresh = await sget(["tasks","lockedTests"]); TASKS = fresh.tasks||TASKS; TESTS = (fresh.lockedTests||TESTS);
   const dk = today(), openTask = R.task ? TASKS.find(x=>x.id===R.task && !x.done) : !SCOPE && TASKS.find(x=>x.prepFor===cur && cur && x.date<=dk && !x.done);
+  if(openTask){ const q = (await sget(["lockedQueue"])).lockedQueue || []; q.push({task:openTask.id, min:mins, at:Date.now()}); await sset({lockedQueue:q}); }     // Lock In counts the minutes toward the task
   const missed = [...new Set(res.flatMap(r=>r.missed||[]))];
-  $("run").innerHTML = `<div class="summary"><div class="kick">Session done</div><h1>${mins} minute${mins>1?"s":""} of real studying</h1>
+  $("run").innerHTML = `<div class="summary"><div class="kick">${R.easy ? "You started, that was the hard part" : "Session done"}</div><h1>${mins} minute${mins>1?"s":""} of real studying</h1>
     <div class="sres">${res.map(r=>`<div class="sr"><span class="pic">${I(IC[r.tech],18)}</span><b class="grow">${TECH[r.tech].t}</b><span class="muted small">${Math.max(1,Math.round(r.min))} min${r.note ? " · "+esc(r.note) : r.n ? ` · ${r.right!=null ? Math.round(r.right*10)/10+" / " : ""}${r.n}` : ""}</span>${r.score!=null ? `<span class="score ${r.score>=.8?"good":r.score>=.5?"mid":"low"}">${Math.round(r.score*100)}%</span>` : ""}</div>`).join("")}</div>
     ${missed.length ? `<div class="ql">Work on these next</div><div class="chips">${missed.slice(0,14).map(x=>`<span class="chip no">${esc(x.length>70 ? x.slice(0,68)+"…" : x)}</span>`).join("")}</div>` : `<p class="muted">Nothing missed. Nice.</p>`}
-    ${openTask ? `<label class="tick"><input type="checkbox" id="tickTask" ${R.task || res.some(r=>r.tech===normTech(openTask.prepTech)) || mins >= ((openTask.from!=null ? openTask.to-openTask.from : 30)*.6) ? "checked" : ""}><span>Tick off <b>${esc(openTask.text)}</b> in Lock In</span></label>` : ""}
-    <div class="qfoot"><button class="ghost" id="again">Do it again</button>${missed.length && canRun("mistakes") ? `<button class="ghost" id="fixNow">Fix my mistakes now</button>` : ""}<span class="grow"></span><button class="primary" id="sumDone">Back to Locked</button></div></div>`;
+    ${openTask ? `<label class="tick"><input type="checkbox" id="tickTask" ${!R.easy && R.task || !R.easy && res.some(r=>r.tech===normTech(openTask.prepTech)) || mins >= ((openTask.from!=null ? openTask.to-openTask.from : 30)*.6) ? "checked" : ""}><span>Tick off <b>${esc(openTask.text)}</b> in Lock In</span></label>` : ""}
+    <div class="qfoot"><button class="ghost" id="again">${R.easy ? "Keep going" : "Do it again"}</button>${missed.length && canRun("mistakes") ? `<button class="ghost" id="fixNow">Fix my mistakes now</button>` : ""}<span class="grow"></span><button class="primary" id="sumDone">Back to Locked</button></div></div>`;
   const finish = async ()=>{ if(openTask && $("tickTask") && $("tickTask").checked){ const q = (await sget(["lockedQueue"])).lockedQueue || []; q.push({task:openTask.id, at:Date.now()}); await sset({lockedQueue:q}); toast(`Ticked off in Lock In`); } };
   $("sumDone").onclick = async ()=>{ await finish(); exitRun(); };
-  $("again").onclick = async ()=>{ const steps = R.steps; await finish(); R.task = null; startSession(steps); };
+  $("again").onclick = async ()=>{ const steps = R.easy ? R.steps.map(s=>({...s, min:15})) : R.steps, task = R.easy ? R.task : null; await finish(); startSession(steps, {task}); };
   if($("fixNow")) $("fixNow").onclick = async ()=>{ await finish(); startSession([{tech:"mistakes", min:10}]); };
 }
 
@@ -665,7 +721,7 @@ document.addEventListener("keydown", e=>{
   R.key(e);
 });
 $("tests").addEventListener("click", e=>{ const b = e.target.closest(".tchip"); if(!b) return; cur = b.dataset.t; ask = {stage:null, min:null}; VIEW = "home";
-  const u = new URL(location.href); if(cur) u.searchParams.set("test", cur); else u.searchParams.delete("test"); ["tech","task","class","view"].forEach(k=>u.searchParams.delete(k)); history.replaceState(null, "", u); showView("home"); });
+  const u = new URL(location.href); if(cur) u.searchParams.set("test", cur); else u.searchParams.delete("test"); ["tech","task","easy","class","view"].forEach(k=>u.searchParams.delete(k)); history.replaceState(null, "", u); showView("home"); });
 $("pickFile").onclick = ()=> $("fileIn").click();
 $("drop").addEventListener("click", e=>{ if(!e.target.closest("button")) $("fileIn").click(); });
 $("drop").addEventListener("keydown", e=>{ if(e.key==="Enter") $("fileIn").click(); });
@@ -677,6 +733,8 @@ const takeFiles = (fs)=>{ if(VIEW==="classes"){ if(OPEN_CLASS) addCourseFiles(OP
 ["dragleave","drop"].forEach(ev=>document.addEventListener(ev, e=>{ e.preventDefault(); if(ev==="dragleave" && e.relatedTarget) return; ["drop","cDrop"].forEach(id=>$(id) && $(id).classList.remove("over")); }));
 document.addEventListener("drop", e=>{ if(R) return; const fs = [...(e.dataTransfer||{}).files||[]]; if(fs.length) takeFiles(fs); });
 document.addEventListener("paste", e=>{ if(R || $("ov") || e.target.matches("input, textarea")) return; const fs = [...(e.clipboardData||{}).files||[]]; if(fs.length){ e.preventDefault(); takeFiles(fs); } });
+$("allNotes").onclick = ()=> openMatNotes("*");
+document.addEventListener("click", e=>{ const b = e.target.closest("[data-notes]"); if(b) openMatNotes(b.dataset.notes); });
 $("pasteBtn").onclick = openPaste; $("fromFiles").onclick = openFromFiles; $("aiBtn").onclick = openAI;
 $("mats").addEventListener("click", async e=>{
   const r = e.target.closest(".mat"); if(!r) return; const id = r.dataset.m;
@@ -685,6 +743,8 @@ $("mats").addEventListener("click", async e=>{
     if(!b.classList.contains("sure")){ b.classList.add("sure"); b.innerHTML = "Remove?"; setTimeout(()=>{ if(b.isConnected){ b.classList.remove("sure"); b.innerHTML = I(IC.trash); } }, 3000); return; }
     const m = L.mats.find(x=>x.id===id); L.mats = L.mats.filter(x=>x.id!==id); (m.items||[]).forEach(i=>delete L.prog[i.id]); if(m.img) idb.del(id); await saveL(); renderHome(); return; }
   if(e.target.closest(".mat-move")) return openMove(id);
+  if(e.target.closest(".mat-open")) return openMat(id);
+  const m = L.mats.find(x=>x.id===id); if(m && (m.kind!=="image" || m.text)) return openMatNotes(id);     // the row opens the notes made from it
   openMat(id);
 });
 $("ask").addEventListener("click", e=>{
@@ -693,10 +753,11 @@ $("ask").addEventListener("click", e=>{
   if(e.target.closest("#startPlan")){ const kind = kindOf(), stage = ask.stage || stageGuess(), t = test(), step = t && (t.plan||[]).find(p=>p.date===today() && !p.done);
     startSession(recPlan(kind, stage, ask.min || (step && step.len) || 30), {task: step && step.id}); }
 });
-$("heroCard").addEventListener("click", e=>{ if(e.target.closest("#toKnowt")){ sendToKnowt(); return; } const b = e.target.closest("[data-plan]"); if(!b) return; const step = (test().plan||[]).find(p=>p.id===b.dataset.plan); if(!step) return;
+$("heroCard").addEventListener("click", e=>{ if(e.target.closest("#easyGo")) return easyGo(); const b = e.target.closest("[data-plan]"); if(!b) return; const step = (test().plan||[]).find(p=>p.id===b.dataset.plan); if(!step) return;
   let tech = normTech(step.tech); if(!canRun(tech)) tech = recPlan(kindOf(), stageGuess(), step.len||30)[0].tech;
-  startSession([{tech, min:step.len||30}], {task:step.id}); });
-$("techs").addEventListener("click", e=>{ const b = e.target.closest(".tech"); if(!b) return;
+  startSession([{tech, min:b.dataset.easy ? EASY_MIN : step.len||30}], {task:step.id, easy:!!b.dataset.easy}); });
+$("techs").addEventListener("click", e=>{ if(e.target.closest("#techAll")){ ALL_TECHS = !ALL_TECHS; renderTechs(); if(document.body.classList.contains("why")) document.querySelectorAll(".tmore").forEach(x=>x.hidden = false); return; }
+  const b = e.target.closest(".tech"); if(!b) return;
   if(b.classList.contains("off")) return toast(TECH[b.dataset.tech].needs==="miss" ? "No mistakes saved yet. They show up here after a quiz." : "Add notes or a worksheet first, so Locked has something to quiz you on.");
   startSession([{tech:b.dataset.tech, min:ask.min || 20}]); });
 $("whyAll").onclick = ()=>{ const on = !document.body.classList.contains("why"); document.body.classList.toggle("why", on); document.querySelectorAll(".tmore").forEach(x=>x.hidden = !on); $("whyAll").textContent = on ? "Hide the details" : "What do these mean?"; };
@@ -709,19 +770,24 @@ if(hasChrome) chrome.storage.onChanged.addListener((ch, area)=>{
   if(area!=="local") return;
   if(ch.accent) LockedTheme.accent(ch.accent.newValue);
   if(ch.mode || ch.theme || ch.themeLight) setTimeout(()=>{ LockedTheme.refresh(); sget(["accent"]).then(v=>LockedTheme.accent(v.accent)); }, 120);
-  if(ch.lockedClasses) CLASS_LIST = ch.lockedClasses.newValue||[];
+  if(ch.lockedClasses){ CLASS_LIST = ch.lockedClasses.newValue||[]; autoLibrary().then(g=>{ if(g.length && !R && !$("ov")) VIEW==="classes" ? renderClasses() : renderHome(); }); }
+  if(ch.mistakes || ch.missOn) loadMisses().then(renderMisses);
   if(ch.lockedTests || ch.fileNotes || ch.tasks || ch.lockedClasses){ if(ch.lockedTests) TESTS = ch.lockedTests.newValue||[]; if(ch.fileNotes) FILES = ch.fileNotes.newValue||[]; if(ch.tasks) TASKS = ch.tasks.newValue||[]; if(!R && !$("ov")) renderHome(); }
 });
 
 (async function init(){
-  wireClasses();
-  await loadAll();
+  wireClasses(); wireLearnHome(); wireAsk(); wireHow(); wireClassQs(); wireMisses();
+  await loadAll(); await loadMisses();
+  const filled = await autoLibrary().catch(e=>{ console.warn(e); return []; });          // new classes that are in the library
   const want = params.get("test");
-  cur = want && TESTS.some(t=>t.uid===want) ? want : want ? "" : (TESTS.filter(t=>t.days>=0).sort((a,b)=>a.dk<b.dk?-1:1)[0]||{}).uid || "";
+  cur = want && (TESTS.some(t=>t.uid===want) || (L.past||{})[want]) ? want : want ? "" : (TESTS.filter(t=>t.days>=0).sort((a,b)=>a.dk<b.dk?-1:1)[0]||{}).uid || "";
   const cls = params.get("class");
+  if(params.get("tab") && COL_TABS.some(t=>t[0]===params.get("tab"))) L.prefs.colTab = params.get("tab");
   if(cls || params.get("view")==="classes"){ OPEN_CLASS = cls || ""; showView("classes"); } else renderHome();
+  if(VIEW==="home") missFromLink(params);
   writeSummary(); writeCourseIdx();
+  if(filled.length) toast(`Filled in ${filled.length > 3 ? filled.length + " classes" : filled.map(esc).join(", ")} from the class library. Edit or delete any of it in Classes.`, 6000);
   const tech = params.get("tech"), task = params.get("task");
   if(tech){ const step = task && (test()||{plan:[]}).plan?.find(p=>p.id===task); let k = normTech(tech); if(!TECH[k] || !canRun(k)) k = recPlan(kindOf(), stageGuess(), (step||{}).len||30)[0].tech;
-    startSession([{tech:k, min:(step||{}).len || 30}], {task}); }
+    const easy = Math.min(10, Math.max(0, +params.get("easy")||0)); startSession([{tech:k, min:easy || (step||{}).len || 30}], {task, easy:!!easy}); }
 })();

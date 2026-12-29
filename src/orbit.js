@@ -33,9 +33,13 @@ const OrbitScene = (()=>{
   let parts = [], sky = null, SW = 0, SH = 0;
   // ---- moving background: a dim nebula + stars, a bit bigger than the card, that drifts and wraps ----
   const vhash = (x,y)=>{ const s = Math.sin(x*127.1 + y*311.7)*43758.5453; return s - Math.floor(s); };
+  // the noise only ever lands on a small grid of whole-number corners, so their random values are worked out once (same picture, much faster)
+  const LAT = 16, LN = LAT*2 + 2, lat = new Float64Array(LN*LN);
+  for(let y=-LAT; y<=LAT+1; y++) for(let x=-LAT; x<=LAT+1; x++) lat[(y+LAT)*LN + x+LAT] = vhash(x, y);
+  const lh = (x, y)=> (x >= -LAT && x <= LAT+1 && y >= -LAT && y <= LAT+1) ? lat[(y+LAT)*LN + x+LAT] : vhash(x, y);
   function vnoise(x, y){
     const xi = Math.floor(x), yi = Math.floor(y), xf = x-xi, yf = y-yi, u = xf*xf*(3-2*xf), v = yf*yf*(3-2*yf);
-    const a = vhash(xi,yi), b = vhash(xi+1,yi), c = vhash(xi,yi+1), d = vhash(xi+1,yi+1);
+    const a = lh(xi,yi), b = lh(xi+1,yi), c = lh(xi,yi+1), d = lh(xi+1,yi+1);
     return a + (b-a)*u + (c-a)*v + (a-b-c+d)*u*v;
   }
   function buildSky(){
@@ -475,5 +479,11 @@ const OrbitScene = (()=>{
     }
   };
 })();
-// start once the page is idle, so it never slows down opening a tab
-(window.requestIdleCallback || ((f)=>setTimeout(f, 600)))(()=>{ const c = document.getElementById("orbitCanvas"); if(c) OrbitScene.start(c); }, {timeout:1500});
+// start only once its card is about to come into view (it sits below the search bar), so opening a tab never waits on it
+(()=>{
+  const c = document.getElementById("orbitCanvas"); if(!c) return;
+  let on = false;
+  const go = ()=>{ if(on) return; on = true; io && io.disconnect(); OrbitScene.start(c); };
+  const io = window.IntersectionObserver ? new IntersectionObserver(es=>{ if(es.some(e=>e.isIntersecting)) go(); }, {rootMargin:"300px"}) : null;
+  if(io) io.observe(c); else (window.requestIdleCallback || ((f)=>setTimeout(f, 600)))(go, {timeout:1500});
+})();

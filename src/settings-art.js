@@ -106,6 +106,18 @@ const LOCKIN_ART = (()=>{
       <rect class="k-acc" x="90" y="66" width="34" height="18" rx="4" opacity=".55"/>
       ${arrow(132,170,75)}`),
 
+    // bedtime and balance: the day's work ends before the moon, the rest stays free
+    balance: svg(`
+      ${card(14,14,172,84)}
+      <rect class="k-acc" x="28" y="34" width="38" height="16" rx="4" opacity=".85"/>
+      <rect class="k-acc" x="70" y="34" width="30" height="16" rx="4" opacity=".55"/>
+      <rect class="k-line" x="104" y="34" width="40" height="16" rx="4" opacity=".25"/>
+      <path d="M148 26v52" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="3 3"/>
+      <path class="k-acc k-hi" d="M168 36a8 8 0 1 1-8.5-8.5a6.2 6.2 0 0 0 8.5 8.5z"/>
+      <rect class="k-line" x="28" y="62" width="70" height="5" rx="2.5" opacity=".6"/>
+      <rect class="k-line" x="28" y="74" width="46" height="5" rx="2.5" opacity=".35"/>
+      <text class="k-small" x="160" y="62" text-anchor="middle">bed</text>`),
+
     // add a task from any website
     quickadd: svg(`
       ${card(12,10,150,84,'opacity=".7"')}
@@ -128,6 +140,25 @@ const LOCKIN_ART = (()=>{
       <circle cx="156" cy="68" r="13" fill="none" class="k-ringfg k-hi"/>
       <path d="M147 77l18-18" class="k-ringfg"/>`),
 
+
+
+    // Start fades the timer into the black hole, full screen
+    easy: svg(`
+      ${card(14,22,172,68)}
+      ${check(32,42,6,false)}${line(46,39,64)}
+      <rect class="k-acc k-hi" x="26" y="60" width="62" height="18" rx="9"/><path d="M36 64.5l7 4.5-7 4.5z" fill="#fff"/><text class="k-tiny" x="49" y="72.5" style="fill:#fff">5 min</text>
+      <rect class="k-line" x="98" y="67" width="76" height="4" rx="2" opacity=".5"/>`),
+    lockart: svg(`
+      <circle cx="44" cy="56" r="26" fill="none" class="k-ringbg"/>
+      <circle cx="44" cy="56" r="26" fill="none" class="k-ringfg k-hi" stroke-dasharray="110 164" transform="rotate(-90 44 56)"/>
+      <text class="k-txt k-mid" x="44" y="61" text-anchor="middle">25:00</text>
+      ${arrow(78,102,56)}
+      <rect x="110" y="14" width="80" height="84" rx="9" fill="#07060f" stroke="#2a2f39"/>
+      ${stars([[120,26],[178,30],[124,86],[182,84,1.1],[150,22,.7]])}
+      <g transform="rotate(-14 150 56)"><ellipse cx="150" cy="56" rx="30" ry="7" fill="none" class="k-ringfg k-hi" style="stroke-width:4"/></g>
+      <circle cx="150" cy="55" r="9" fill="#000" stroke="#fff6fd" stroke-width="1.2"/>
+      <g transform="rotate(-14 150 56)"><path d="M120 56 A30 7 0 0 0 180 56" fill="none" class="k-ringfg k-hi" style="stroke-width:4"/></g>`),
+
     // search bar suggestions
     search: svg(`
       ${card(20,14,160,26)}
@@ -145,6 +176,15 @@ const LOCKIN_ART = (()=>{
       <rect class="k-line" x="104" y="51" width="26" height="10" rx="5"/><rect class="k-line" x="134" y="51" width="34" height="10" rx="5"/>
       ${card(22,76,156,26)}<text class="k-small k-txt" x="34" y="93">Science</text>
       <rect class="k-line" x="120" y="84" width="48" height="10" rx="5"/>`),
+
+    // a checklist block: one schedule block with a few things to check off
+    routines: svg(`
+      ${card(36,8,128,96)}
+      <rect class="k-acc k-hi" x="36" y="8" width="4" height="96" rx="2"/>
+      <text class="k-small k-txt" x="50" y="27">Daily routine</text><text class="k-tiny k-mutt" x="150" y="27" text-anchor="end">2/3</text>
+      ${check(56,46,6)}${line(68,43.5,60,.9)}
+      ${check(56,66,6)}${line(68,63.5,44,.9)}
+      <circle class="k-line" cx="56" cy="86" r="6" opacity=".55"/>${line(68,83.5,52,.55)}`),
 
     // types of blocks in your schedule
     blocks: svg(`
@@ -173,6 +213,32 @@ const LOCKIN_ART = (()=>{
       <circle cx="134" cy="80" r="5" fill="none" class="k-ringbg" style="stroke-width:1.5"/>${line(144,77.5,26,.6)}`),
 
     // Lock In and Google, both ways
+    // a missed one that comes back until it's right
+    mistakes: svg(`
+      ${card(14,16,82,80)}
+      ${[30,50].map(y=>`<path d="M24 ${y-4}l8 8M32 ${y-4}l-8 8" stroke="var(--muted)" stroke-width="2.2" stroke-linecap="round"/>`).join("")}${line(40,27.5,44)}${line(40,47.5,34,.7)}
+      ${check(28,74,6)}${line(40,71.5,40)}
+      <g class="k-arrow k-hi"><path d="M128 38a26 26 0 1 1-5 34"/><path d="M129 28v11h11"/></g>
+      <text class="k-small" x="146" y="60" text-anchor="middle">again</text>`),
+    // planned vs how long it really took
+    guesses: svg(`
+      ${card(14,14,172,84)}
+      <text class="k-tiny k-mutt" x="26" y="32">PLANNED</text><rect class="k-line" x="26" y="38" width="76" height="10" rx="5"/>
+      <text class="k-tiny k-mutt" x="26" y="66">REALLY TOOK</text><rect class="k-line" x="26" y="72" width="76" height="10" rx="5"/>
+      <rect class="k-acc k-hi" x="98" y="72" width="38" height="10" rx="5"/><text class="k-small k-acct" x="144" y="81">+15 min</text>`),
+    // your week in one card
+    recap: svg(`
+      ${card(14,14,172,84)}
+      <text class="k-small" x="26" y="32">Your week</text>
+      ${[14,24,18,30,22,34,12].map((h,i)=>`<rect class="${i===5?"k-acc k-hi":"k-line"}" x="${26+i*11}" y="${84-h}" width="7" height="${h}" rx="2.5"/>`).join("")}
+      ${check(122,46,5,false)}${line(132,43.5,40)}${check(122,62,5,false)}${line(132,59.5,30,.7)}
+      <circle cx="122" cy="78" r="5" fill="none" class="k-ringbg" style="stroke-width:1.5"/>${line(132,75.5,36,.5)}`),
+    // days off, light plan, back to school
+    schoolbreaks: svg(`
+      ${card(14,14,172,84)}
+      <rect class="k-acc" x="14" y="14" width="172" height="14" rx="9" opacity=".25"/>
+      ${[0,1,2].map(r=>[0,1,2,3,4,5,6].map(c=>{ const n = r*7+c, off = n>=5 && n<=15; return `<rect class="${off?"k-accsoft":"k-line"}" x="${25+c*22}" y="${37+r*19}" width="18" height="14" rx="4" ${off?"":'opacity=".45"'}/>`; }).join("")).join("")}
+      <g class="k-hi" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><circle class="k-acc" cx="100" cy="63" r="5.5"/>${[0,45,90,135,180,225,270,315].map(d=>{ const c=Math.cos(d*Math.PI/180), s=Math.sin(d*Math.PI/180); return `<path d="M${(100+c*9).toFixed(1)} ${(63+s*9).toFixed(1)}L${(100+c*12).toFixed(1)} ${(63+s*12).toFixed(1)}"/>`; }).join("")}</g>`),
     // backup: your schedule copied into a safe file
     backup: svg(`
       ${card(18,18,74,76)}${line(28,32,40)}${line(28,44,52,.7)}${line(28,56,46,.7)}${line(28,68,34,.5)}
@@ -181,6 +247,12 @@ const LOCKIN_ART = (()=>{
       <path class="k-line" d="M168 22v14h14" style="fill:none;stroke:currentColor;opacity:.3"/>
       <path class="k-acc k-hi" d="M155 46l15 6v10c0 9-6.5 15-15 18-8.5-3-15-9-15-18V52z"/>
       <path class="k-chk" d="M148.5 62l4.5 4.5 9-9.5"/>`),
+    phone: svg(`
+      ${card(14,24,92,64)}${line(26,36,40)}${check(31,54,5)}${line(42,51.5,44,.6)}${check(31,72,5,false)}${line(42,69.5,34,.6)}
+      ${arrow(110,134,56)}
+      <rect class="k-card k-hi" x="140" y="10" width="46" height="92" rx="10"/>
+      ${line(148,24,22)}${check(152,44,4)}${line(160,41.5,18,.6)}${check(152,60,4,false)}${line(160,57.5,16,.6)}
+      <rect class="k-line" x="153" y="93" width="20" height="3" rx="1.5" opacity=".5"/>`),
     gsync: svg(`
       ${card(12,24,62,64)}
       ${check(26,42,5,false)}${line(36,39.5,28)}

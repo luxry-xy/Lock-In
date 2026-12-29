@@ -19,8 +19,8 @@
     <div class="small muted">Accent</div>
     <div class="row-c wrap"><div id="swatches" class="swatches"></div>
       <label class="small muted row-c">Custom <input type="color" id="customColor"></label></div>
-    <div class="small muted" style="margin-top:10px">Tab icon</div>
-    <div class="row-c seg wrap fav-row" id="favSeg">
+    <div class="small muted adv" style="margin-top:10px">Tab icon</div>
+    <div class="row-c seg wrap fav-row adv" id="favSeg">
       <span class="fav-prev" id="favPrev"></span>
       <button class="ghost mini" data-fav="accent">Match accent</button>
       <button class="ghost mini" data-fav="#ffffff">White</button>
@@ -173,6 +173,9 @@
     <div class="small muted" id="capNote"></div>
 
     <h3>During Lock in</h3>
+    <form class="row-c" id="siteForm"><input id="siteIn" placeholder="A site to block, like reddit.com" aria-label="A site to block" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="ghost mini">Block it</button></form>
+    <div class="site-rows" id="siteRows" hidden></div>
+    <div class="small muted" id="siteNote" role="status" style="margin:6px 0 12px"></div>
     <div class="row-c seg wrap" id="blockSeg">
       <span class="small muted">Turn on BlockSite while a focus session runs</span>
       <button class="ghost mini" data-b="on">On</button>
@@ -181,7 +184,7 @@
     <div class="small muted" id="blockNote" style="margin-top:6px"></div>
 
     <h3>Backup</h3>
-    <div class="small muted">Once a day, Lock In quietly saves a copy of your schedule, tasks, skills, notes and settings to your Google account (through Google sync). Nothing gets downloaded. If Lock In ever gets removed or reset, add it back, connect Google sync, and click <b>Restore from Google</b>.</div>
+    <div class="small muted">Once a day, Lock In quietly saves a copy of your schedule, tasks, tests, notes, Locked cards and settings to a <b>Lock In backups</b> folder in your Google Drive (through Google sync) and keeps the last 14 days. If Lock In ever gets removed or reset, add it back, connect Google sync, and click <b>Restore from Google</b>.</div>
     <div class="row-c seg wrap" id="autoBackupSeg" style="margin-top:8px">
       <span class="small muted">Daily backup</span>
       <button class="ghost mini" data-ab="on">On</button>
@@ -190,8 +193,16 @@
     <div class="row-c wrap" style="margin-top:8px">
       <button id="backupNow" class="primary mini">Back up now</button>
       <button id="restoreGoogle" class="ghost mini">Restore from Google</button>
+      <button id="undoRestore" class="ghost mini" hidden>Undo last restore</button>
       <span id="backupStatus" class="small muted"></span>
     </div>
+    <div id="driveNote" class="drive-note small" hidden><span id="driveNoteT"></span>
+      <ol class="small steps">
+        <li>Click <b>Copy script</b> under Google sync, open your project at <b>script.google.com</b>, paste it over the old one and save.</li>
+        <li>At the top, pick <b>allowDrive</b> in the function menu, click <b>Run</b>, then <b>Review permissions → Allow</b>. Google words it as access to your whole Drive, but the script only touches the Lock In backups folder it makes.</li>
+        <li><b>Deploy → Manage deployments → ✎ Edit → Version: New version → Deploy</b>. Your link stays the same.</li>
+        <li>Back here, hit <b>Save &amp; sync</b>, then <b>Back up now</b>.</li>
+      </ol></div>
     <div class="row-c wrap small" style="margin-top:6px">
       <span class="muted">Or use a file:</span>
       <button id="backupFile" class="ghost mini">Download a backup file</button>
@@ -213,6 +224,79 @@
       </div>
     </div>
 
+    <h3>Bedtime and balance</h3>
+    <div class="row-c seg wrap" id="balSeg">
+      <button class="ghost mini" data-bal="on">On</button>
+      <button class="ghost mini" data-bal="off">Off</button>
+    </div>
+    <div id="balOpts" class="row-c wrap" style="margin-top:8px">
+      <label class="small muted row-c">Bedtime <input type="time" id="bedTime"></label>
+      <label class="small muted row-c">Most work in a day <select id="capSel"></select></label>
+    </div>
+    <div class="small muted" id="balNote" style="margin-top:8px"></div>
+
+    <h3>Spaced review</h3>
+    <div class="row-c seg wrap" id="srSeg">
+      <button class="ghost mini" data-sr="on">On</button>
+      <button class="ghost mini" data-sr="off">Off</button>
+    </div>
+    <div class="small muted" id="srNote" style="margin-top:8px"></div>
+
+    <h3>Mistake log</h3>
+    <div class="row-c seg wrap" id="missSeg"><span class="small muted">Bring back what I missed</span>
+      <button class="ghost mini" data-v="on">On</button>
+      <button class="ghost mini" data-v="off">Off</button></div>
+    <div class="small muted" id="missNote" style="margin-top:8px"></div>
+
+    <h3>Honest time guesses</h3>
+    <div class="row-c seg wrap" id="guessSeg"><span class="small muted">Learn how long things take me</span>
+      <button class="ghost mini" data-v="on">On</button>
+      <button class="ghost mini" data-v="off">Off</button></div>
+    <div id="guessRows"></div>
+    <div class="small muted" id="guessNote" style="margin-top:8px"></div>
+
+    <h3>Weekly recap</h3>
+    <div class="row-c seg wrap" id="recapSeg"><span class="small muted">Show it every week</span>
+      <button class="ghost mini" data-v="on">On</button>
+      <button class="ghost mini" data-v="off">Off</button></div>
+    <div class="row-c wrap" id="recapOpts" style="margin-top:8px"><label class="small muted row-c">On <select id="recapDaySel"><option value="0">Sunday</option><option value="6">Saturday</option><option value="5">Friday</option><option value="1">Monday</option></select></label></div>
+    <div class="row-c"><button id="recapNow" class="ghost mini" type="button">Show it now</button></div>
+
+    <h3>School breaks</h3>
+    <div id="brRows"></div>
+    <div class="row-c wrap"><button id="brAdd" class="ghost mini" type="button">+ Add a break</button>
+      <label class="small muted row-c" style="margin-left:auto">Most work in a day <select id="brCap"></select></label></div>
+    <div class="small muted" style="margin-top:8px">To change the light plan, go to a weekday in the break on Schedule, click the pencil, then <b>Save for all break days</b>. Weekends keep their usual plan.</div>
+
+    <h3>Auto-schedule tasks</h3>
+    <div class="row-c seg wrap" id="autoSeg"><span class="small muted">Give every new task a time today</span>
+      <button class="ghost mini" data-auto="on">On</button>
+      <button class="ghost mini" data-auto="off">Off</button>
+    </div>
+    <div class="small muted" style="margin-top:8px">A task you add without a time goes into the next open spot in today's schedule: its class's time first, then your Study blocks. It aims to be done before your bedtime goal, keeps a break between long stretches, and skips stuff that can wait. If its time passes and it isn't done, it slides to the next open spot. Times you type or drag stay put.</div>
+
+    <h3>Breaks and check-ins</h3>
+    <div class="row-c seg wrap" id="brkSeg"><span class="small muted">Put short breaks in my schedule</span>
+      <button class="ghost mini" data-brk="on">On</button>
+      <button class="ghost mini" data-brk="off">Off</button>
+    </div>
+    <div class="small muted" style="margin-top:8px">After about 50 min of studying back to back, a 10 min break goes in. When a study block ends, Right now asks how it went (done, 10 more min, or move it) and waits 2 min before moving on.</div>
+
+    <h3>Checklist blocks</h3>
+    <div id="rtRows"></div>
+    <div class="row-c"><button id="addRoutine" class="ghost mini">+ Add a list</button></div>
+    <div class="small muted" style="margin-top:8px">To put a list in your schedule, click the pencil on Schedule and pick it at the bottom of the type menu (under Checklists). Changes save by themselves.</div>
+
+    <h3>Easy start</h3>
+    <div class="row-c seg wrap" id="easySeg"><span class="small muted">Help me get started</span>
+      <button class="ghost mini" data-v="on">On</button>
+      <button class="ghost mini" data-v="off">Off</button></div>
+    <div class="row-c seg wrap" id="easyLen" style="margin-top:8px"><span class="small muted">Start with just</span>
+      <button class="ghost mini" data-m="2">2 min</button>
+      <button class="ghost mini" data-m="5">5 min</button>
+      <button class="ghost mini" data-m="10">10 min</button></div>
+    <div class="small muted" id="easyNote" style="margin-top:8px"></div>
+
     <h3>Search</h3>
     <div class="row-c seg" id="suggestSeg">
       <span class="small muted">Google suggestions while typing</span>
@@ -221,11 +305,23 @@
     </div>
     <div class="row-c" style="margin-top:8px"><button id="clearHist" class="ghost mini">Clear search history</button><span class="small muted" id="histCount"></span></div>
 
+    <h3>Fade into space</h3>
+    <div class="row-c seg wrap" id="artSeg"><span class="small muted">When I press Start</span>
+      <button class="ghost mini" data-art="on">Fade into full screen</button>
+      <button class="ghost mini" data-art="off">Just show the timer</button></div>
+    <div class="row-c seg wrap" id="artPickSeg" style="margin-top:8px"><span class="small muted">Show</span>
+      <button class="ghost mini" data-ap="same">Same as under Notes</button>
+      <button class="ghost mini" data-ap="blackhole">Black hole</button>
+      <button class="ghost mini" data-ap="neutron">Neutron star</button></div>
+
     <h3>Classes</h3>
-    <div class="small muted">Big classes get the deep blocks. Keywords are words in task names that mean that class (used for suggestions). Changes save automatically.</div>
-    <div class="class-row head small muted"><span>Class</span><span>Type</span><span>Keywords</span><span></span></div>
+    <label class="small row-c" title="For when you're working or done with school. Your classes are kept, so you can turn this back off."><input type="checkbox" id="noClasses"> I'm not in school right now (no classes)</label>
+    <div id="clsEditor">
+    <div class="small muted">Big classes get the deep blocks. Keywords are words in task names that mean that class (used for suggestions). Tap a color dot to change that class's color. Changes save automatically.</div>
+    <div class="class-row head small muted"><span></span><span>Class</span><span>Type</span><span>Keywords</span><span></span></div>
     <div id="classRows"></div>
-    <div class="row-c"><button id="addClass" class="ghost mini">+ Add class</button></div>
+    <div class="row-c"><button id="addClass" class="ghost mini">+ Add class</button><button id="saveClassesBase" class="ghost mini" title="Make this list your new original classes, like for a new semester. Reset will go back to it.">Save as new classes</button><button id="resetClasses" class="ghost mini">Reset to my original classes</button></div>
+    </div>
 
     <h3 id="catsSec">Block types</h3>
     <div class="small muted">Everything else in your schedule's dropdown, like Homework, Practice or Break. Study blocks get your unscheduled tasks slotted in.</div>
@@ -233,6 +329,7 @@
     <div class="row-c"><button id="addCat" class="ghost mini">+ Add block type</button></div>
 
     <h3>To-do calendar <span class="muted">— this is your Coming up list</span></h3>
+    <p id="todoNote" class="small" hidden><b>You don't need this anymore.</b> Lock In now keeps what's due in <b>Google Tasks</b> (Google Calendar shows them under <b>Tasks</b>). What was on your To-do calendar got copied over, so you can delete the To-do calendar in Google Calendar: <b>Settings for my calendars → To-do → Remove calendar → Delete</b>.</p>
     <ol class="small steps">
       <li>In <b>Google Calendar</b> on a computer, on the left next to <b>Other calendars</b> click <b>+</b> → <b>Create new calendar</b> → name it <b>To-do</b> → <b>Create calendar</b>.</li>
       <li>Under <b>Settings for my calendars</b> click <b>To-do</b> → <b>Integrate calendar</b> → copy <b>Secret address in iCal format</b> and paste it below. Keep it private.</li>
@@ -241,8 +338,8 @@
     <input id="todoUrl" style="width:100%;font-size:12px" placeholder="https://calendar.google.com/calendar/ical/...group.calendar.google.com/private-.../basic.ics">
 
     <details class="backup">
-    <summary><b>Google sync</b> <span class="muted">— sends what you add to Google Calendar, and reads Google Tasks (if a network blocks Google scripts, Lock In keeps retrying until it gets through)</span></summary>
-    <p class="small"><b>Set this up before?</b> Copy the new script, paste it over the old one in script.google.com, save, then <b>Deploy → Manage deployments → ✎ Edit → Version: New version → Deploy</b>, and <b>Allow</b> the new Google Calendar permission. Your link stays the same.</p>
+    <summary><b>Google sync</b> <span class="muted">— sends what you add to Google Calendar, and keeps up with Google Tasks (if a network blocks Google scripts, Lock In keeps retrying until it gets through)</span></summary>
+    <p class="small"><b>Set this up before?</b> Copy the new script, paste it over the old one in script.google.com, save, then <b>Deploy → Manage deployments → ✎ Edit → Version: New version → Deploy</b>, and <b>Allow</b> what Google asks for. Your link stays the same.</p>
     <ol class="small steps">
       <li>Go to <b>script.google.com</b> → <b>New project</b>. Delete what's there and paste the script <button id="copyScript" class="ghost mini">Copy script</button></li>
       <li>On the left, next to <b>Services</b> click <b>+</b> → pick <b>Google Tasks API</b> → <b>Add</b>.</li>
@@ -252,7 +349,11 @@
     </ol>
     <input id="tasksUrl" style="width:100%;font-size:12px" placeholder="https://script.google.com/macros/s/.../exec">
     </details>
-    <div id="mailSetup" class="gs-mail">
+    <div id="gtSetup" class="gs-mail">
+      <label class="gs-mail-on"><input type="checkbox" id="gtToday"> <span><b>Put Google Tasks due today on my schedule</b> <span class="muted">— and keep them matched up: rename, move, add notes, check off or delete one in Google Tasks and Lock In follows (and the other way around)</span></span> <span id="gtState" class="pill"></span></label>
+      <div id="gtMsg" class="small muted" style="margin-top:8px"></div>
+    </div>
+    <div id="mailSetup" class="gs-mail adv">
       <label class="gs-mail-on"><input type="checkbox" id="mailOn"> <span><b>Also check my email</b> <span class="muted">— an Inbox card that sorts your recent emails and tells you what's up</span></span> <span id="mailState" class="pill"></span></label>
       <div id="mailOpts" hidden>
         <p class="small muted">The script only <b>reads</b> your recent inbox: it never sends, changes or deletes anything, and it only answers Lock In, which sends a private key that's built into the script you copy.</p>
@@ -264,6 +365,36 @@
         <button id="mailAddGroup" class="ghost mini" style="margin-top:6px">+ Add a group</button>
       </div>
       <div id="mailMsg" class="small muted" style="margin-top:8px"></div>
+    </div>
+    <div id="canvasSetup" class="gs-mail adv">
+      <label class="gs-mail-on"><input type="checkbox" id="canvasOn"> <span><b>Also bring in my Canvas assignments</b> <span class="muted">— homework, quizzes and tests from Canvas show up in Coming up with their class, due date, notes and a link</span></span> <span id="canvasState" class="pill"></span></label>
+      <div id="canvasOpts" hidden>
+        <p class="small muted">Your Google script reads your Canvas calendar feed (it only reads it). In Canvas: <b>Calendar</b> → <b>Calendar Feed</b> (bottom right) → copy the link. Keep it private: anyone with it can see your assignments.</p>
+        <input id="canvasUrl" style="width:100%;font-size:12px" placeholder="https://yourschool.instructure.com/feeds/calendars/user_....ics">
+        <div class="small muted" style="margin-top:10px">Class names <span class="muted">— one per line, <b>Canvas name = name you want</b> (or <b>= skip</b> to leave a class out). It matches them to your classes in Planner, so they get the right color.</span></div>
+        <textarea id="canvasNames" rows="5" style="width:100%;font-size:12px;font-family:inherit;resize:vertical" placeholder="Smith_Algebra2_26-27 = Algebra 2"></textarea>
+        <label class="small row-c" style="margin-top:10px;gap:6px"><input type="checkbox" id="canvasToTasks"> <span>Also add them to <b>Google Tasks</b> <span class="muted">(each one once, 2 weeks before it's due)</span></span></label>
+        <button id="canvasCheck" class="ghost mini" style="margin-top:6px">Check Canvas now</button>
+      </div>
+      <div id="canvasMsg" class="small muted" style="margin-top:8px"></div>
+    </div>
+    <div id="phoneSetup">
+      <div class="row-c wrap" style="gap:8px">
+        <button id="phoneLinkBtn" class="primary mini" hidden>Link my phone</button>
+        <button id="phoneShow" class="ghost mini" hidden>Show the code</button>
+        <button id="phoneOff" class="ghost mini" hidden>Unlink my phone</button>
+      </div>
+      <div id="phoneMsg" class="small muted" style="margin-top:8px"></div>
+      <div id="phoneQr" class="phone-qr" hidden>
+        <div id="phoneQrImg" role="img" aria-label="QR code that opens Lock In on your phone"></div>
+        <ol class="small steps">
+          <li>Point your iPhone's camera at the code and open the link in <b>Safari</b>.</li>
+          <li>Tap <b>Share</b> → <b>Add to Home Screen</b> → <b>Add</b>.</li>
+          <li>Open <b>Lock In</b> from your Home Screen.</li>
+          <li class="muted">This code opens your planner, so don't post it or send it to anyone. If it gets out, press Unlink my phone.</li>
+          <li><button id="phoneCopy" class="ghost mini">Copy the link instead</button></li>
+        </ol>
+      </div>
     </div>
     <div id="filesSetup">
       <p class="small">Point Lock In at a folder on your computer, like one a Claude chat saves study plans into. Test plans go to Test prep and your schedule, projects to Projects, task lists to your tasks, and anything else becomes a note. When a file changes, Lock In updates (and keeps what you've checked off). You can also drop a file anywhere on the page.</p>

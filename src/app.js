@@ -53,9 +53,17 @@ function setThemeVars(th, mode){
 })();
 
 let state = { tasks:[], calDone:{}, arrival:{}, templates:{}, dayPlans:{}, sleepLog:[], accent:"#7c9cff", calMode:"month", taskGroup:"class", taskFold:{}, dim:45, lockText:100,
-              taskTab:"tasks", reminders:[], calEnds:{}, autoBackup:true, calMoves:{}, moveQueue:[], nstar:"both", space:null, mode:"dark", themeLight:{}, holeTheme:false, hole:null, sceneTint:false, doneQueue:[], doneCatchUp:false, projects:[], reviews:[],  homeOn:null, homeBase:960, homeDays:"weekdays", focusLog:{}, blockSite:false, bg:"art", wall:"", wallDim:35, wallBw:false, theme:{}, googleSuggest:true, hintsSeen:false, setupDone:false, categories:null, focusMin:25, notes:"", noteList:[], searchHist:[], dueItems:[], classes:null, skills:[], tasksUrl:"", gtasks:null, gtasksAt:0, gtasksError:"",
+              taskTab:"tasks", reminders:[], calEnds:{}, calTitles:{}, autoBackup:true, calMoves:{}, moveQueue:[], nstar:"both", space:null, mode:"dark", themeLight:{}, holeTheme:false, hole:null, sceneTint:false, doneQueue:[], calDeleted:{}, doneCatchUp:false, projects:[], reviews:[],  homeOn:null, homeBase:960, homeDays:"weekdays", focusLog:{}, blockSite:false, lockArt:true, lockArtPick:"same", bg:"art", wall:"", wallDim:35, wallBw:false, theme:{}, googleSuggest:true, hintsSeen:false, setupDone:false, categories:null, focusMin:25, notes:"", noteList:[], searchHist:[], dueItems:[], classes:null, classesBase:null, noClasses:false, skills:[], tasksUrl:"", gtasks:null, gtasksAt:0, gtasksError:"",
               todoUrl:"", todoCache:null, todoAt:0, todoError:"", todoDone:{},
-              icalUrls:[], calCache:null, calFetchedAt:0, calError:"", recoHidden:{}, layout:null, prepOff:{}, prepPlans:{}, prepKinds:{}, prepTab:"tests", projKinds:[], mailOn:false, mailKey:"", mail:null, mailDays:7, mailSeen:{}, mailGroups:null, mailGroupsV:0, mailOpen:{}, fileNotes:[], fileSeen:{}, filesAt:0, fileChecks:{}, fileOpen:{}, filesV:0, fileHidden:{}, fileGroupsOff:{}, clubOpen:{}, favColor:"accent", subs:[], cxOn:false, cxHas:false, cxApps:[], cxNotion:null, cxSpotify:null, cxItems:[], cxAt:0, cxError:"", lockedLog:{}, lockedCourseIdx:{} };
+              icalUrls:[], calCache:null, calFetchedAt:0, calError:"", recoHidden:{}, layout:null, prepOff:{}, prepPlans:{}, prepKinds:{}, prepTab:"tests", projKinds:[], mailOn:false, mailKey:"", mail:null, mailDays:7, mailSeen:{}, mailGroups:null, mailGroupsV:0, mailOpen:{}, fileNotes:[], fileSeen:{}, filesAt:0, fileChecks:{}, fileOpen:{}, filesV:0, fileHidden:{}, fileGroupsOff:{}, clubOpen:{}, favColor:"accent", subs:[], lockedLog:{}, lockedCourseIdx:{}, testsGone:{}, balanceOn:true, bedtime:1380, studyCap:150, balanceAdj:1, balanceHeavy:0, balanceAt:"", dayLog:{}, srOn:true, canvasOn:false, canvasUrl:"", canvasNames:null, canvasItems:[], canvasAt:0, canvasError:"", scriptV:0, gtDoneIds:[], todoMoved:false, gtToday:true, gtSeen:{}, canvasToTasks:true, gtMovedAt:{}, canvasKeep:{} };
+// your block list, check-ins when a block ends, "10 more min" pushes, auto breaks, auto-schedule new tasks, checklist blocks
+Object.assign(state, {blockList:[], checks:{}, pushes:{}, autoBreaks:true, autoSched:true, schedCompact:true, routines:null, routineDone:{}});
+// mistake log, honest time guesses, Sunday recap, school breaks (plus.js)
+Object.assign(state, {missOn:true, mistakes:[], guessOn:true, timeLog:[], timeSpent:{}, recapOn:true, recapDay:0, recapSeen:"", schoolBreaks:[], breakPlan:null, breakCap:60});
+// easy start (start.js)
+Object.assign(state, {easyOn:true, easyMin:5});
+// Default or Advanced mode ("" = not picked yet, so it starts in Default)
+Object.assign(state, {uiMode:""});
 // one storage read for everything (was one read per setting)
 async function load(){
   const keys = Object.keys(state);
@@ -76,16 +84,241 @@ const isSchoolDay = (dow)=> dow>=1 && dow<=5;
 // convert a clock time to "minutes in my day" (after-midnight times land after 24:00)
 const dayMin = (m)=> m < DAY_START ? m+1440 : m;
 // "Got home at" (optional — off unless turned on in Settings)
-const homeActive = (dow)=> !!state.homeOn && (state.homeDays==="all" || isSchoolDay(dow));
+const homeActive = (dow, dk)=> !!state.homeOn && !(dk && breakOn(dk)) && (state.homeDays==="all" || isSchoolDay(dow));
 const homeBase = ()=> dayMin(state.homeBase ?? HOME_DEFAULT);
 
 // ===== one-time hints: the gray "how to" text only shows the first time someone opens Lock In =====
 let showHints = true;                                     // set once saved state loads (see boot)
 const hint = (html, cls="muted small")=> showHints ? `<li class="${cls}">${html}</li>` : "";
+// When you're home and can study on a day: the "Got home at" slider (today) or your usual time.
+// School days always have one; other days only if Got home at is on for every day. null = no limit.
+function homeFloor(dk){
+  if(breakOn(dk)) return null;                                                   // no school: you're home all day
+  const [y,m,d] = dk.split("-").map(Number), dow = new Date(y,m-1,d).getDay();
+  if(!homeActive(dow) && !isSchoolDay(dow)) return null;
+  return (state.arrival||{})[dk] ?? homeBase();
+}
+// Test study sessions start when you get home: the first open spot from then on (after anything else you've timed),
+// one after another in order. Regular blocks make room for them like they do for any timed task.
+function homeSlot(dk, len, skip){
+  const lo = homeFloor(dk); if(lo==null) return null;
+  let s = lo, hit;
+  if(dk===logical().dk) s = Math.max(s, Math.ceil((logical().mins+5)/5)*5);       // not in the past
+  const gap = t=> breaksOn() && t.to - t.from >= 25 ? BREAK_LEN : 0;           // a short break after a real session, not back to back
+  while((hit = state.tasks.find(t=>t!==skip && !t.done && t.date===dk && t.from!=null && s < t.to + gap(t) && s+len > t.from))) s = hit.to + gap(hit);
+  if(s + len > studyEnd()) return null;                                         // past your bedtime goal: let findSlotOn pick a better spot (it can still go late)
+  return {s, e:s+len};
+}
+// a test study session whose time Lock In picks (not one you set yourself)
+const autoTimed = t=> t.prepFor && !t.done && t.from!=null && !t.fixedTime && !t.timeSet;
+// Sessions put before you got home (or before the slider's new time) move to right when you get home.
+// moved = the slider just moved from this time: today's sessions that started from there follow it.
+function fixPrepTimes(moved){
+  const {dk:today, mins:now} = logical(); let n = 0;
+  const list = state.tasks.filter(t=>autoTimed(t) && t.date>=today).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.from-b.from);
+  const redo = list.filter(t=>{ const lo = homeFloor(t.date); if(lo==null) return false;
+    return t.from < lo || moved!=null && t.date===today && t.from >= moved && t.from >= now; });
+  redo.forEach(t=>{ t._len = t.to - t.from; t.from = t.to = null; });
+  for(const t of redo){ const slot = homeSlot(t.date, t._len, t) || findSlotOn(t.date, t._len, taskClass(t)); t.from = slot ? slot.s : null; t.to = slot ? slot.e : null; delete t._len; n++; }
+  return n;
+}
+
+// ===== Balance: work smarter, finish earlier =====
+// Sleep isn't spare study time, but sometimes an assignment just has to get done. With Balance on (Settings → Planner →
+// Bedtime and balance), bedtime is a goal, not a wall: Lock In tries to fit work before a wind-down window before bed
+// (and outside your free time) first, and only when there's no room there does it plan later, like it used to. It also
+// keeps each day to an amount you can actually finish. When there's more than that, the work that can wait is what moves: to the earliest day with
+// room that's still before its deadline. If you keep ending up overloaded, it plans a bit less per day (balanceLearn).
+const BED_DEFAULT = 23*60;                               // 11 pm (times after midnight count as the same night, see dayMin)
+const WIND_DOWN = 45;                                    // nothing new starts in the last 45 min before bed
+const CAP_DEFAULT = 150;                                 // 2 hr 30 of planned work a day
+const MAX_SESSION = 45;                                  // test study sessions Lock In picks stay focused: 45 min tops
+const balanceOn = ()=> state.balanceOn !== false;
+const bedMin = ()=> dayMin(state.bedtime ?? BED_DEFAULT);
+const studyEnd = ()=> balanceOn() ? bedMin() - WIND_DOWN : 23*60+30;     // the goal: study done by here
+// the real limit when there's no room before the goal (it used to be 11:30 pm; never earlier than that, up to an hour past bed)
+const lateEnd = ()=> balanceOn() ? Math.max(23*60+30, bedMin() + 60) : 23*60+30;
+// the most work Lock In plans for one day: your setting, a bit less after a run of overloaded days
+function capFor(dk){ const off = breakOn(dk || logical().dk), c = off ? Math.min(state.breakCap || 60, state.studyCap || CAP_DEFAULT) : state.studyCap || CAP_DEFAULT, a = balanceOn() ? (state.balanceAdj || 1) : 1; return Math.max(off ? 30 : 60, Math.round(c*a/15)*15); }
+const taskLen = t=> t.from!=null && t.to!=null ? Math.max(5, t.to - t.from) : (t.est || 30);
+const notStudy = b=> b.kind==="free" || b.kind==="rest" || b.kind==="routine" || b.subj==="Other";   // free time, breaks, dinner, practice, clubs…
+// when a task is really due: its test, project step or calendar item. null = no deadline Lock In knows about
+function dueIndex(){
+  return memoPass("dueIdx", ()=>{ const byKey = new Map(), byName = new Map();
+    for(const x of upcomingItems(true)){ if(!x.date) continue; const k = ymd(x.date); byKey.set(x.key, k); const n = norm(x.title); if(!byName.has(n)) byName.set(n, k); }
+    return {byKey, byName}; });
+}
+function dueOf(t){
+  const {byKey, byName} = dueIndex(), u = String(t.recoUid || "");
+  if(t.prepFor) return byKey.get(t.prepFor) || null;
+  if(t.projFor){ const p = (state.projects||[]).find(x=>x.id===t.projFor); if(!p) return null; const s = p.steps.find(s=>!s.done); return s ? s.date : p.due || null; }
+  if(u.startsWith("p|")){ const [,id,i] = u.split("|"); const p = (state.projects||[]).find(x=>x.id===id); return p && p.steps[+i] ? p.steps[+i].date : null; }
+  if(/^[rfm]\|/.test(u)) return null;
+  return (u && byKey.get(u)) || byName.get(norm(t.text)) || null;
+}
+// days of slack: 0 = has to happen today (due by tomorrow, or a time you picked yourself), more = could move
+function slackOf(t, dk){
+  if(t.timeSet || t.fixedTime) return 0;
+  const due = dueOf(t);
+  if(due) return Math.max(0, daysBetween(dk, due) - 1);
+  if(/^[rfm]\|/.test(t.recoUid||"")) return 2;                          // a review can slide a day or two
+  return 1;                                                              // you put it on today, but nothing says it's due tomorrow
+}
+// how much it matters: tests and big classes first, then the rest
+function weightOf(t){ const lv = {big:3, medium:2, minor:1, club:1}[levelOf(t.subject)] || 1; return lv + (t.prepFor || isTestTitle(t.text) ? 1 : 0); }
+// time you can study on a day, from when you're home until wind-down, minus free time, breaks, dinner and practice in your schedule
+let dayCache = null;                                   // per todayPlan run: other days' room and load, worked out once
+function availOn(dk, from){
+  if(dayCache && from==null && dayCache.av.has(dk)) return dayCache.av.get(dk);
+  const v = availOnRaw(dk, from); if(dayCache && from==null) dayCache.av.set(dk, v); return v;
+}
+function availOnRaw(dk, from){
+  const today = dk===logical().dk, end = today ? lateEnd() : studyEnd();       // today you can still push late if you need to; other days aim for bedtime
+  const start = Math.max(from ?? 0, homeFloor(dk) ?? 9*60);
+  let n = Math.max(0, end - start);
+  const blocks = today ? todaysBlocks(true) : (()=>{ const [y,m,d] = dk.split("-").map(Number);
+    return baseBlocks(dk, new Date(y,m-1,d).getDay()).map(b=>{ const s = dayMin(hhmmToMin(b.s)); let e = dayMin(hhmmToMin(b.e)); if(e<=s) e+=1440; return {s, e, subj:b.subj, kind:KIND(b.subj)}; }); })();
+  for(const b of blocks) if(notStudy(b)) n -= Math.max(0, Math.min(b.e, end) - Math.max(b.s, start));
+  return Math.max(0, n);
+}
+function plannedOn(dk){
+  if(dayCache){ if(!dayCache.load){ dayCache.load = new Map(); for(const t of state.tasks) if(!t.done) dayCache.load.set(t.date, (dayCache.load.get(t.date)||0) + taskLen(t)); } return dayCache.load.get(dk) || 0; }
+  return state.tasks.filter(t=>!t.done && t.date===dk).reduce((n,t)=>n+taskLen(t), 0);
+}
+// the best other day for something that can wait: the earliest day with room before it's due (else the lightest one)
+function waitDay(t, len, dk, extra){
+  const due = dueOf(t), last = due ? addDays(due, -1) : addDays(dk, 3);
+  let best = null, bestLoad = 1e9;
+  for(let k = addDays(dk, 1), i = 0; k <= last && i < 10; k = addDays(k, 1), i++){
+    const room = Math.min(capFor(k), availOn(k)), load = plannedOn(k) + (extra[k] || 0);
+    if(load + len <= room) return k;
+    if(room > 0 && load - room < bestLoad){ best = k; bestLoad = load - room; }
+  }
+  return best;
+}
+// Today's plan: what fits, what can wait, and whether you're done
+function todayPlan(){
+  return memoPass("plan", ()=>{ dayCache = {av:new Map()}; try{ return todayPlanRaw(); } finally{ dayCache = null; } });
+}
+function todayPlanRaw(){
+  {
+    const {dk, mins} = logical(), end = studyEnd(), bed = bedMin();
+    const open = state.tasks.filter(t=>!t.done && t.date<=dk);
+    const doneToday = state.tasks.filter(t=>t.done && t.doneOn===dk);
+    const doneMin = doneToday.reduce((n,t)=>n+taskLen(t), 0);
+    const avail = availOn(dk, mins), budget = Math.max(0, Math.min(capFor() - doneMin, avail));
+    const starters = starterIds(dk);                                            // kept getting pushed: today it's a short start, and it stays (start.js)
+    const ranked = open.map(t=>{ const st = starters.has(t.id); return {t, st, slack:slackOf(t, dk), w:weightOf(t), len:st && !(t.from!=null && t.date===dk && t.starter) ? STARTER_LEN : taskLen(t)}; })
+      .sort((a,b)=>a.slack-b.slack || b.st-a.st || b.w-a.w || a.len-b.len);
+    let used = 0; const keep = [], wait = [];
+    for(const x of ranked){ if(x.slack<=0 || x.st || used + x.len <= budget){ keep.push(x); used += x.len; } else wait.push(x); }
+    const extra = {};
+    for(const x of wait){ x.to = waitDay(x.t, x.len, dk, extra); if(x.to) extra[x.to] = (extra[x.to]||0) + x.len; }
+    const moveable = wait.filter(x=>x.to);
+    for(const x of wait.filter(x=>!x.to)){ keep.push(x); used += x.len; }  // no room before it's due: it stays today
+    // about when you'd be done: work through today's study time from now, skipping free time and breaks
+    const rest = todaysBlocks(true).filter(b=>notStudy(b) && b.e <= end);          // past wind-down, free time doesn't push it later
+    let at = Math.max(mins, homeFloor(dk) ?? mins), left = used - keep.filter(x=>x.t.from!=null && x.t.date===dk).reduce((n,x)=>n+x.len, 0), guard = 0;
+    while(left > 0 && guard++ < 400){ const r = rest.find(b=>at>=b.s && at<b.e); if(r){ at = r.e; continue; } at += 5; left -= 5; }
+    const timedEnd = Math.max(0, ...keep.filter(x=>x.t.from!=null && x.t.date===dk && x.t.to > mins).map(x=>x.t.to));
+    const finish = used ? Math.max(at, timedEnd) : null;
+    return {dk, mins, end, bed, cap:capFor(), budget, avail, used, doneMin, keep, wait:moveable, waitIds:new Set(moveable.map(x=>x.t.id)),
+      must:keep.filter(x=>x.slack<=0), late: mins >= end, done: !open.length && doneToday.length>0, finish, tight: finish!=null && finish > end};
+  }
+}
+// move things that can wait to their day (one, or all of them); Undo puts them back
+async function moveWaiting(ids){
+  const p = todayPlan(), list = p.wait.filter(x=>!ids || ids.includes(x.t.id));
+  if(!list.length) return;
+  const old = list.map(x=>({t:x.t, date:x.t.date, from:x.t.from, to:x.t.to}));
+  for(const x of list){ const t = x.t; t.date = x.to; t.slips = (t.slips||0) + 1;
+    if(t.from!=null){ const s = autoTimed(t) ? (homeSlot(x.to, x.len, t) || findSlotOn(x.to, x.len, taskClass(t))) : null; t.from = s ? s.s : null; t.to = s ? s.e : null; } }
+  const log = state.dayLog = {...(state.dayLog||{})}; log[p.dk] = {...(log[p.dk]||{}), moved:((log[p.dk]||{}).moved||0) + list.length};
+  await save("tasks"); await save("dayLog"); renderAll();
+  const days = [...new Set(list.map(x=>shortDay(x.to).split(",")[0]))].join(", ");
+  toast(list.length===1 ? `Moved to ${shortDay(list[0].to)}` : `Moved ${list.length} to ${days}`, list.length===1 ? esc(list[0].t.text) : "Each one is still before its due date.", async ()=>{
+    for(const o of old){ o.t.slips = Math.max(0, (o.t.slips||0) - 1); o.t.date = o.date; o.t.from = o.from; o.t.to = o.to; }
+    log[p.dk].moved = Math.max(0, (log[p.dk].moved||0) - list.length); await save("tasks"); await save("dayLog"); renderAll(); });
+}
+// Learns from how your days actually went (once a day): days where work got left over, a lot had to move, you went to
+// bed well past your bedtime, or way more was planned than fits count as heavy. 3+ heavy days in the last week →
+// plan 10% less per day (down to 70%) and start test prep a day earlier; a week with none → back up 10%.
+function balanceLearn(){
+  const {dk} = logical(); if(!balanceOn() || state.balanceAt===dk) return false;
+  const log = {...(state.dayLog||{})}, bedLate = bedMin() + 30;
+  for(let i=7; i>=1; i--){
+    const k = addDays(dk, -i); if(log[k] && log[k].f) continue;
+    const mine = state.tasks.filter(t=>t.date===k || (t.done && t.doneOn===k));
+    const late = (state.sleepLog||[]).some(ts=>{ const L = logical(ts); return L.dk===k && L.mins > bedLate; });
+    if(!mine.length && !late && !log[k]) continue;
+    log[k] = {...(log[k]||{}), f:1, plan:mine.reduce((n,t)=>n+taskLen(t), 0), left:mine.filter(t=>!t.done && t.date===k).length, late:late?1:0};
+  }
+  for(const k of Object.keys(log)) if(k < addDays(dk, -30)) delete log[k];
+  const week = Object.entries(log).filter(([k,e])=>k >= addDays(dk,-7) && k < dk && e.f).map(([,e])=>e);
+  const heavy = week.filter(e=>e.left>=2 || e.late || (e.moved||0)>=2 || e.plan > capFor()*1.25).length;
+  let adj = state.balanceAdj || 1;
+  if(heavy >= 3) adj = Math.max(.7, adj - .1); else if(heavy===0 && week.length>=4) adj = Math.min(1, adj + .1);
+  state.dayLog = log; state.balanceAdj = Math.round(adj*100)/100; state.balanceHeavy = heavy; state.balanceAt = dk;
+  save("dayLog"); save("balanceAdj"); save("balanceHeavy"); save("balanceAt");
+  return true;
+}
+// Lock in: sessions keep their full length near bedtime (bedtime is a goal, not a wall); lockBedNote just mentions it
+function bedCap(min){ return min; }
+
+// ===== Checklist blocks ("Daily routine"): one schedule block that's a short list you check off each day =====
+// Made in Settings → Planner → Checklist blocks. A block's type is "routine:<id>". What's checked is saved per day
+// (state.routineDone[day][id] = [item names]), so it starts fresh every morning.
+const DEFAULT_ROUTINES = [{id:"daily", name:"Daily routine", items:["Read","Exercise","Pack my bag"]}];
+const routines = ()=> state.routines || DEFAULT_ROUTINES;
+const rtOpen = new Set();           // checklist blocks start closed; clicking one shows its things (until the page reloads)
+const routineOf = subj=> typeof subj==="string" && subj.startsWith("routine:") ? routines().find(r=>r.id===subj.slice(8)) || null : null;
+const routineDoneList = (r, dk)=> (((state.routineDone||{})[dk]||{})[r.id]) || [];
+const routineLeft = (r, dk)=> r.items.filter(x=>!routineDoneList(r, dk).includes(x));
+function routineTip(subj){
+  const r = routineOf(subj); if(!r) return "";
+  const left = routineLeft(r, logical().dk);
+  return !r.items.length ? "This list is empty. Add things to it in Settings → Planner." : left.length ? `Still to do: ${left.join(", ")}. Click it in Schedule to check things off.` : "All done for today.";
+}
+async function toggleRoutineItem(r, item, dk){
+  const keep = addDays(dk, -7);
+  state.routineDone = Object.fromEntries(Object.entries(state.routineDone||{}).filter(([k])=>k >= keep));
+  const day = state.routineDone[dk] = state.routineDone[dk] || {};
+  const list = day[r.id] = (day[r.id] || []).filter(x=>r.items.includes(x));
+  const i = list.indexOf(item); if(i>=0) list.splice(i, 1); else list.push(item);
+  await save("routineDone");
+  return i < 0;
+}
+// Click a checklist block: its list in the same glass pop-up as a task, with a box for each thing
+function openRoutinePop(anchor, r){
+  closeTaskPop(true);
+  const dk = logical().dk;
+  const pop = document.createElement("div"); pop.className = "task-pop rt-pop"; pop.id = "taskPop"; pop.setAttribute("role","dialog"); pop.dataset.rt = r.id;
+  const left = routineLeft(r, dk);
+  const count = ()=>{ const l = routineLeft(r, dk).length; return l ? `${r.items.length - l} of ${r.items.length} done` : "All done today"; };
+  pop.innerHTML = `
+    <div class="tp-tags"><span class="tp-tag soft rt-count">${count()}</span></div>
+    <div class="tp-title">${esc(r.name)}</div>
+    <div class="rt-list">${r.items.length ? r.items.map((x,i)=>`<label class="rt-item ${left.includes(x)?"":"done"}"><input type="checkbox" data-i="${i}" ${left.includes(x)?"":"checked"}><span>${esc(x)}</span></label>`).join("") : `<div class="small muted">Nothing on this list yet.</div>`}</div>
+    <div class="tp-actions"><button class="ghost mini rt-edit">Edit list</button><button class="primary mini tp-close">Close</button></div>`;
+  document.body.appendChild(pop);
+  anchor.classList.add("tp-from"); pop._anchor = anchor;
+  placeTaskPop(pop); requestAnimationFrame(()=>pop.classList.add("open"));
+  pop.querySelector(".tp-close").onclick = ()=>closeTaskPop();
+  pop.querySelector(".rt-edit").onclick = ()=>{ closeTaskPop(true); openSettings("rtRows"); };
+  pop.querySelector(".rt-list").addEventListener("change", async e=>{
+    const cb = e.target.closest("input[data-i]"); if(!cb) return;
+    const item = r.items[+cb.dataset.i];
+    await toggleRoutineItem(r, item, dk);
+    cb.closest(".rt-item").classList.toggle("done", cb.checked);
+    pop.querySelector(".rt-count").textContent = count();
+    renderSchedule(); renderNow();
+    if(cb.checked && !routineLeft(r, dk).length) toast(`${esc(r.name)}: all done`, "Nice. It resets tomorrow.");
+  });
+}
 
 // ===== schedule =====
 function baseBlocks(dk, dow){
-  return (state.dayPlans[dk] || state.templates[dow] || defaultBlocks(dow)).map(b=>({...b}));
+  return (state.dayPlans[dk] || breakBlocks(dk, dow) || state.templates[dow] || defaultBlocks(dow)).map(b=>({...b}));
 }
 // ===== class blocks that fit your workload =====
 // How much a class has going on: its open tasks today, plus anything due for it in the next 3 days (tests count double)
@@ -117,7 +350,7 @@ function adaptClassBlocks(blocks, dk){
   if(!later.length) return;
   // put them after the last real block (before Free time / Shutdown), and nudge anything after that back
   const rest = blocks.filter(b=>!later.includes(b));
-  const work = rest.filter(b=>!["Free","Shutdown"].includes(b.subj));
+  const work = rest.filter(b=>!["free","rest"].includes(KIND(b.subj)));
   let at = work.length ? Math.max(...work.map(b=>b.e)) : (rest.length ? rest[rest.length-1].e : 20*60);
   for(const b of later){ const len = b.e - b.s; b.s = at; b.e = at + len; at = b.e; b.note = "Moved to the end: busy day"; }
   const from = later[0].s;
@@ -127,16 +360,21 @@ function adaptClassBlocks(blocks, dk){
   }
   blocks.sort((a,c)=>a.s-c.s);
 }
+// a block for any kind of work: one of your Study block types (or the old Homework / Flex)
+const isWorkBlk = subj=> (catOf(subj)||{}).kind==="study" || ["Homework","Flex"].includes(subj);
 // a session's class (null if it's not one of your classes)
 const taskClass = t=> t && t.subject && CLASSES.some(c=>c.name===t.subject) ? t.subject : null;
-function todaysBlocks(base){
-  const {dk, dow} = logical();
+// dkIn: another day's schedule (the Schedule card's day strip): same blocks, classes and timed tasks/test study for that day,
+// with its untimed tasks queued into blocks. Nothing is "now" or past on a day ahead, and there are no check-ins or pushes.
+function todaysBlocks(base, dkIn){
+  const L0 = logical(), ahead = !!dkIn && dkIn !== L0.dk;
+  const dk = ahead ? dkIn : L0.dk, dow = ahead ? dowOf(dk) : L0.dow;
   let blocks = baseBlocks(dk, dow).map((b,i)=>{
     let s = dayMin(hhmmToMin(b.s)), e = dayMin(hhmmToMin(b.e));
     if(e<=s) e+=1440;
     return {s, e, what:b.what, subj:b.subj, kind:KIND(b.subj), src:i, ts:s};
   });
-  if(homeActive(dow)){
+  if(homeActive(dow, dk)){
     const base = homeBase(), delta = (state.arrival[dk] ?? base) - base;
     blocks.forEach(b=>{ if(b.s>=base){ b.s+=delta; b.e+=delta; } });
   }
@@ -151,7 +389,7 @@ function todaysBlocks(base){
   const timed = state.tasks.filter(t=>t.date===dk && t.from!=null).map(t=>({s:t.from, e:t.to, what:t.text, subj:t.subject, kind:"task", task:t}));
   // Class blocks move around your other work: a session for another class (or no class) pushes the class block
   // to the closest open spot before or after it, keeping its length. Its own class's sessions just use its time.
-  const nowM0 = logical().mins;
+  const nowM0 = ahead ? 0 : logical().mins;
   const isCls = b=> CLASSES.some(c=>c.name===b.subj);
   const placed = [];
   for(const c of blocks.filter(isCls)){
@@ -161,7 +399,7 @@ function todaysBlocks(base){
     if(clash(c.s).length){
       let a = c.s, n = 0, h; while(n++<30 && (h = clash(a)).length) a = Math.max(...h.map(w=>w.e));               // later
       let b = c.s; n = 0; while(n++<30 && (h = clash(b)).length) b = Math.min(...h.map(w=>w.s)) - L;               // earlier
-      const ok = b >= Math.max(nowM0, c.s - 180) && !clash(b).length;
+      const ok = b >= Math.max(nowM0, c.s - 180, homeFloor(dk) ?? 0) && !clash(b).length;   // never before you get home
       const ns = ok && (c.s - b) < (a - c.s) ? b : a;
       c.s = ns; c.e = ns + L; c.note = (c.note ? c.note + " · " : "") + "moved for other work"; c.moved = true;
     }
@@ -191,23 +429,138 @@ function todaysBlocks(base){
     }
     blocks = next;
   }
-  blocks = blocks.filter(b=>b.e-b.s>=5);
+  blocks = blocks.filter(b=>b.e-b.s>=5).concat(timed).sort((a,b)=>a.s-b.s);
+  if(breaksOn()) blocks = addBreaks(blocks);
+  if(!ahead) blocks = applyPushes(blocks, dk);
   // Tasks without a time go into the next block that fits: same class first, then your study block types, then any non-break block
-  const nowM = logical().mins;
-  const open = state.tasks.filter(t=>!t.done && t.from==null && (t.date===dk || t.date<dk));
-  const fits = (b)=> b.e > nowM;
-  for(const t of open){
-    const b = blocks.find(b=>fits(b) && b.subj===t.subject)
+  const nowM = ahead ? 0 : logical().mins;
+  const waiting = !ahead && balanceOn() ? todayPlan().waitIds : new Set(), endM = studyEnd();      // things that can wait don't take today's time
+  const open = state.tasks.filter(t=>!t.done && t.from==null && (ahead ? t.date===dk : (t.date===dk || t.date<dk)) && !waiting.has(t.id));
+  const pick = (t, fits)=> blocks.find(b=>fits(b) && b.subj===t.subject)
            || blocks.find(b=>fits(b) && ((catOf(b.subj)||{}).kind==="study" || ["Homework","Flex"].includes(b.subj)))
-           || blocks.find(b=>fits(b) && !["rest","free","task"].includes(b.kind) && !CLASSES.some(c=>c.name===b.subj));   // never in another class's time
+           || blocks.find(b=>fits(b) && !["rest","free","task","routine"].includes(b.kind) && !CLASSES.some(c=>c.name===b.subj));   // never in another class's time
+  for(const t of open){
+    const live = b=> b.kind!=="task" && (ahead || b.e > nowM || checkOpen(b, nowM, dk));      // a block that's checking in keeps its tasks for those 2 min
+    const b = pick(t, b=> live(b) && b.s < endM) || pick(t, live);    // before your bedtime goal if it can, later if it has to
     if(b) (b.queue = b.queue || []).push(t);
   }
-  blocks = blocks.concat(timed);
-  return blocks.sort((a,b)=>a.s-b.s);
+  return blocks;
 }
+// ===== Breaks and check-ins =====
+// Back-to-back study gets a short break about every 50 min (Settings → Planner → Breaks). When a study block ends,
+// the Right now card doesn't jump straight to the next thing: for 2 min it asks how it went (done / 10 more min /
+// didn't get to it), and if you don't answer it just moves along.
+const BREAK_AFTER = 50, BREAK_LEN = 10, CHECK_MIN = 2, CHECK_LATE = 30, EXTRA_MIN = 10;
+const breaksOn = ()=> state.autoBreaks !== false;
+const isStudyBlk = b=> !!b && (b.kind==="task" || (!notStudy(b) && b.subj!=="Shutdown"));
+const blkKey = b=> b.task ? "t:"+b.task.id : b.src!=null ? "b:"+b.src : null;
+const brk = (s, e)=> ({s, e, what:"Break", subj:"Break", kind:"rest", auto:true, note:"stand up, water, no scrolling"});
+function addBreaks(blocks){
+  const out = [], canCut = b=> b.kind!=="task";               // a task's time stays exactly what it is
+  let run = 0, last = null;
+  for(let b of blocks){
+    if(!isStudyBlk(b)){ out.push(b); if(b.e - b.s >= 5) run = 0; last = b.e; continue; }
+    if(last==null || b.s - last >= 5) run = 0;                // a real gap already is a break
+    if(run >= BREAK_AFTER - 10 || (run >= 25 && run + (b.e - b.s) > BREAK_AFTER + 10)){   // been going a while: breathe before this one
+      const p = out[out.length-1];
+      if(canCut(b) && b.e - b.s >= 25){ out.push(brk(b.s, b.s + BREAK_LEN)); b = {...b, s:b.s + BREAK_LEN}; run = 0; }
+      else if(p && isStudyBlk(p) && canCut(p) && p.e - p.s >= 25 && p.e >= b.s - 1){ p.e -= BREAK_LEN; out.push(brk(p.e, p.e + BREAK_LEN)); run = 0; }
+    }
+    while(canCut(b) && run + (b.e - b.s) > BREAK_AFTER + 20){  // one long block: a break inside it
+      const cut = b.s + Math.max(15, BREAK_AFTER - run);
+      if(cut - b.s < 20 || b.e - (cut + BREAK_LEN) < 20) break;
+      out.push({...b, e:cut, part:true}, brk(cut, cut + BREAK_LEN)); b = {...b, s:cut + BREAK_LEN}; run = 0;
+    }
+    out.push(b); run += b.e - b.s; last = b.e;
+  }
+  return out;
+}
+// "10 more min": the block runs longer and the rest of today's blocks slide back (timed tasks stay put; blocks go around them)
+function applyPushes(blocks, dk){
+  const ps = (state.pushes||{})[dk]; if(!ps || !ps.length) return blocks;
+  for(const p of ps){
+    for(const b of blocks){
+      if(b.kind==="task") continue;
+      if(blkKey(b)===p.k && Math.abs(b.e - p.at) < 1){ b.e += p.by; b.more = (b.more||0) + p.by; }
+      else if(b.s >= p.at - 0.5){ b.s += p.by; b.e += p.by; }
+    }
+  }
+  let out = blocks;
+  for(const t of blocks.filter(b=>b.kind==="task")){
+    const next = [];
+    for(const b of out){
+      if(b===t || b.kind==="task" || b.e<=t.s || b.s>=t.e){ next.push(b); continue; }
+      if(b.s < t.s) next.push({...b, e:t.s});
+      if(b.e > t.e) next.push({...b, s:t.e});
+    }
+    out = next;
+  }
+  return out.filter(b=>b.e-b.s>=5).sort((a,b)=>a.s-b.s);
+}
+// a study block that just ended and hasn't been answered: open for 2 min from when you first see it (up to 30 min after it ends)
+function checkOpen(b, mins, dk){
+  if(!isStudyBlk(b) || b.part || b.e - b.s < 15 || b.e > mins || mins >= b.e + CHECK_LATE) return false;
+  if(b.task && b.task.done) return false;
+  const k = blkKey(b); if(!k) return false;
+  const c = (state.checks||{})[dk] || {};
+  if(c[k]) return false;
+  return c["~"+k]==null || mins < c["~"+k] + CHECK_MIN;
+}
+function pendingCheck(blocks, mins){
+  const {dk} = logical();
+  const b = blocks.filter(x=>checkOpen(x, mins, dk)).pop(); if(!b) return null;
+  const tasks = b.task ? [b.task] : (b.queue||[]);
+  if(tasks.length && tasks.every(t=>t.done)) return null;     // already checked off: nothing to ask
+  // did you touch it? the timer ran during it, something got checked off, or the timer's going now
+  const segs = ((state.focusLog||{})[dk]||{}).seg || [];
+  const timed = segs.some(([a, z])=> a < b.e && z > b.s);
+  const ticked = state.tasks.some(t=>t.done && t.doneOn===dk && t.doneAt!=null && t.doneAt >= b.s && t.doneAt <= b.e + 1);
+  return {b, k:blkKey(b), tasks, touched: timed || ticked || timer.running};
+}
+async function answerCheck(how){
+  const {dk, mins} = logical(), {blocks} = currentBlock(), pc = pendingCheck(blocks, mins); if(!pc) return;
+  state.checks = Object.fromEntries(Object.entries(state.checks||{}).filter(([k])=>k >= addDays(dk, -3)));
+  const c = state.checks[dk] = state.checks[dk] || {};
+  c[pc.k] = how;
+  const open = pc.tasks.filter(t=>!t.done);
+  if(how==="now"){ await save("checks"); return easyStart(open[0]); }
+  if(how==="later" && !pc.touched) for(const t of open) t.dodged = (t.dodged||0) + 1;         // start.js: twice and it comes back as a short starter
+  if(how==="done"){
+    for(const t of open){ t.done = true; t.doneOn = dk; t.doneAt = mins; noteTime(t); if(t.recoUid) await finishSuggestion(t.recoUid); await syncTaskDone(t); }
+    await save("tasks"); await save("checks"); renderAll();
+    toast(open.length ? `Checked off ${open.length===1 ? "“"+open[0].text+"”" : open.length+" tasks"}` : `Nice, ${pc.b.what} done`, nextLine());
+  } else if(how==="more"){
+    delete c[pc.k];                                            // it'll ask again when the extra time is up
+    if(pc.b.task){
+      const t = pc.b.task, old = t.to; if(t.planLen==null) t.planLen = t.to - t.from; t.to += EXTRA_MIN; let end = t.to;
+      for(const x of state.tasks.filter(x=>x!==t && !x.done && x.date===dk && x.from!=null && x.from >= old - 0.5).sort((a,c)=>a.from-c.from)){
+        if(x.from >= end) break;
+        if(x.timeSet || x.fixedTime) continue;                   // a time you picked yourself stays put
+        const by = end - x.from; x.from += by; x.to += by; end = x.to;   // what was right after it slides back
+      }
+      await save("tasks");
+    } else {
+      state.pushes = Object.fromEntries(Object.entries(state.pushes||{}).filter(([k])=>k >= addDays(dk, -3)));
+      (state.pushes[dk] = state.pushes[dk] || []).push({k:pc.k, at:pc.b.e, by:EXTRA_MIN}); await save("pushes");
+    }
+    delete c["~"+pc.k]; await save("checks"); renderAll();
+    toast(`${EXTRA_MIN} more minutes`, `${esc(pc.b.what)} now ends at ${fmt(pc.b.e + EXTRA_MIN)}. What was right after it moved back to fit.`);
+  } else {                                                     // didn't get to it: its tasks go to the next block that has room
+    if(pc.b.task && !pc.b.task.fixedTime){ pc.b.task.from = pc.b.task.to = null; await save("tasks"); }
+    await save("checks"); renderAll();
+    const ids = new Set(open.map(t=>t.id)), nb = currentBlock().blocks.find(b=>(b.queue||[]).some(t=>ids.has(t.id)));
+    const re = open.find(t=>t.from!=null && t.date===dk && t.from >= mins);
+    if(re) toast("No worries, moved it", re.starter ? `It's just a ${durTxt(re.to-re.from)} start now, at ${fmt(re.from)}: ${esc(stepOf(re))}.` : `${esc(re.text)} is now at ${fmt(re.from)}.`); else
+    toast("No worries, moved it", open.length ? (nb ? `${open.length===1 ? "It's" : "They're"} in ${esc(nb.what)} at ${fmt(nb.s)}.` : "No room left in today's schedule. It's still in Today's tasks.") : nextLine());
+  }
+}
+function nextLine(){ const {cur, next} = currentBlock(), n = cur || next; return n ? `Up now: ${esc(n.what)}${n===next ? " at "+fmt(n.s) : ""}.` : "That's it for the schedule today."; }
 // ===== Google Tasks → suggestions =====
-function detectSubject(title){
+function detectSubject(title){ return passMemo ? memoPass("subj|"+title, ()=>detectSubjectRaw(title)) : detectSubjectRaw(title); }
+function detectSubjectRaw(title){
   const norm = (s)=> String(s).toLowerCase().replace(/[^a-z0-9]/g,"");
+  const hint = canvasHints().get(cleanTitle(title).toLowerCase());       // a Canvas assignment: its class comes from Canvas
+  if(hint) return hint;
   const t = norm(title);
   for(const c of CLASSES){
     const keys = [c.name, c.name.replace(/^ap\s+/i,""), ...(c.keys||"").split(",")].map(norm).filter(k=>k.length>=3);
@@ -215,7 +568,9 @@ function detectSubject(title){
   }
   return "Other";
 }
-const cleanTitle = (t)=> String(t||"").replace(/\\([,;\\])/g,"$1").replace(/\\n/g," ").replace(/\s*\[[^\]]*\]\s*/g," ").replace(/\s+/g," ").trim();
+const cleanTitleRaw = (t)=> String(t||"").replace(/\\([,;\\])/g,"$1").replace(/\\n/g," ").replace(/\s*\[[^\]]*\]\s*/g," ").replace(/\s+/g," ").trim();
+const cleanMemo = new Map();                       // the same titles get cleaned over and over while drawing, so remember them
+const cleanTitle = (t)=>{ const k = String(t||""); let v = cleanMemo.get(k); if(v===undefined){ if(cleanMemo.size > 5000) cleanMemo.clear(); v = cleanTitleRaw(k); cleanMemo.set(k, v); } return v; };
 const dueDate = (due)=>{ const [y,m,d]=due.slice(0,10).split("-").map(Number); return new Date(y,m-1,d); };
 // Everything for "Coming up": your To-do calendar first, plus Google Tasks (backup) if connected
 // a date moved to another day (keeps the time of day, unless it's all-day)
@@ -224,16 +579,42 @@ function movedDate(d, dk, dateOnly){
   const [y,m,dd] = dk.split("-").map(Number);
   return dateOnly ? new Date(y, m-1, dd) : new Date(y, m-1, dd, d.getHours(), d.getMinutes());
 }
+// Coming up gets asked for many times while the page draws (suggestions, schedule, calendar…), so it's worked out once
+// and reused until something it depends on changes (a sync, a move, a tick, a new day).
+// Tests you deleted (✕ / Delete test) or finished studying for (Test done). Saved by the test's id AND its name + day,
+// so the same test coming in again from another place (a Google Tasks copy, a re-sync) stays gone too.
+//   t:"del"  = gone everywhere in Lock In (calendar, Tests, Suggestions, sessions)
+//   t:"done" = Test done: also gone everywhere (finished tests come off the calendar too); open sessions are kept
+function testNameKey(title, dk){ return String(title||"").toLowerCase().replace(/^\s*✓\s*/,"").replace(/\s+/g," ").trim()+"|"+dk; }
+function goneTest(uid, title, dk, onlyDel){
+  const g = state.testsGone||{}; let hit = uid && g[uid];
+  if(!hit && title && dk){ const k = testNameKey(title, dk); for(const id in g) if(g[id].k===k){ hit = g[id]; break; } }
+  return hit && (!onlyDel || hit.t==="del") ? hit : null;
+}
+const upMemo = {sig:null, res:{}}, refIds = new WeakMap(); let refN = 0;
+const refId = (o)=> o && typeof o==="object" ? (refIds.get(o) || (refIds.set(o, ++refN), refN)) : 0;
 function upcomingItems(all){
+  const sig = [logical().dk, state.todoUrl ? 1 : 0, refId(state.todoCache), (state.todoCache||[]).length, state.tasksUrl ? 1 : 0, refId(state.gtasks), (state.gtasks||[]).length,
+    state.canvasOn ? 1 : 0, refId(state.canvasItems), (state.canvasItems||[]).length, refId(state.canvasNames),
+    gtMode() ? 1 : 0, state.gtasksAt, state.canvasAt, JSON.stringify(state.canvasKeep||{}),
+    JSON.stringify(state.todoDone), JSON.stringify(state.calMoves), JSON.stringify(state.calEnds), JSON.stringify(state.calTitles||{}), JSON.stringify(state.dueItems||[]), JSON.stringify(state.testsGone||{})].join("\u0001");
+  if(upMemo.sig!==sig){ upMemo.sig = sig; upMemo.res = {}; }
+  const r = upMemo.res[all ? 1 : 0] || (upMemo.res[all ? 1 : 0] = upcomingItemsRaw(all));
+  return r.map(o=>({...o, date: o.date ? new Date(o.date) : o.date}));   // copies, so nobody can change the saved one
+}
+function upcomingItemsRaw(all){
   const today = new Date(logical().date);
   const oldest = new Date(today); oldest.setDate(oldest.getDate()-3);
   const out = [], seen = new Set();
   const myDesc = {}; for(const t of (state.dueItems||[])) if(t.desc) myDesc[t.title.toLowerCase()+"|"+t.date] = t.desc;
-  if(state.todoUrl && state.todoCache) for(const e of state.todoCache){
+  const doneDue = new Set((state.dueItems||[]).filter(x=>x.done).map(x=>x.title.toLowerCase()+"|"+x.date));
+  const gtOn = gtMode(), gtById = new Map((state.tasksUrl && state.gtasks || []).map(g=>[g.id, g]));
+  const canvasTask = new Set(gtOn && state.canvasOn ? (state.canvasItems||[]).filter(t=>t.task).map(t=>t.task.id) : []);
+  if(state.todoUrl && state.todoCache && !gtOn) for(const e of state.todoCache){
     const key = "c|"+e.uid+"|"+e.start, d = movedDate(new Date(e.start), state.calMoves[key]);
-    if(state.todoDone[key] || /^\s*✓/.test(e.title)) continue;            // done here, or ✓ in Google Calendar
     const day = new Date(d); day.setHours(0,0,0,0);
-    if((state.dueItems||[]).some(x=>x.done && x.title.toLowerCase()===cleanTitle(e.title).toLowerCase() && x.date===ymd(day))) continue;
+    if(state.todoDone[key] || /^\s*✓/.test(e.title)){ seen.add(cleanTitle(e.title.replace(/^\s*✓\s*/,"")).toLowerCase()+"|"+ymd(day)); continue; }   // done here, or ✓ in Google Calendar (and keep other copies of it away)
+    if(doneDue.has(cleanTitle(e.title).toLowerCase()+"|"+ymd(day))) continue;
     if(!all && day < oldest) continue;
     // last day it covers: your own stretch in Lock In, else the event's end (all-day ends are "the next day" in iCal)
     let endK = state.calEnds[key] || null;
@@ -245,6 +626,7 @@ function upcomingItems(all){
   }
   for(const t of (state.dueItems||[])){                                 // things added right here in Lock In
     if(t.done) continue;
+    if(gtOn && t.taskId && (gtById.has(t.taskId) || state.gtasksAt > (t.syncedAt||0) + 3000)) continue;   // it's in Google Tasks now: show that one (or it was finished / deleted there)
     if(seen.has(t.title.toLowerCase()+"|"+t.date)) continue;           // Google Calendar already has it — show that copy
     const [y,m,d] = t.date.split("-").map(Number);
     const dt = new Date(y, m-1, d, ...(t.time ? t.time.split(":").map(Number) : [0,0]));
@@ -254,12 +636,48 @@ function upcomingItems(all){
     seen.add(t.title.toLowerCase()+"|"+t.date);
   }
   if(state.tasksUrl && state.gtasks) for(const t of state.gtasks){
-    const key = "g|"+t.id; if(state.todoDone[key]) continue;
-    const d = state.calMoves[key] ? movedDate(new Date(), state.calMoves[key], true) : t.due ? dueDate(t.due) : null;
+    const key = "g|"+t.id; if(state.todoDone[key] || canvasTask.has(t.id)) continue;   // (a Canvas one shows as its Canvas item, below)
+    const tm = gtTime(t.notes);
+    let d = state.calMoves[key] ? movedDate(new Date(), state.calMoves[key], true) : t.due ? dueDate(t.due) : null;
+    if(d && tm) d = new Date(d.getFullYear(), d.getMonth(), d.getDate(), tm.h, tm.m);
     if(d && seen.has(cleanTitle(t.title).toLowerCase()+"|"+ymd(d))) continue;
-    out.push({key, uid:key, title:cleanTitle(t.title), date:d, endK:(d && state.calEnds[key] > ymd(d)) ? state.calEnds[key] : null, allDay:true, src:"gt", list:t.listName, gt:t});
+    out.push({key, uid:key, title:cleanTitle(t.title), date:d, endK:(d && state.calEnds[key] > ymd(d)) ? state.calEnds[key] : null, allDay:!(d && tm), src:"gt", list:t.listName, gt:t, desc:gtBody(t.notes)});
+    if(d) seen.add(cleanTitle(t.title).toLowerCase()+"|"+ymd(d));
   }
-  return out.sort((x,y)=>(x.date?x.date.getTime():9e15)-(y.date?y.date.getTime():9e15));
+  if(state.canvasOn && state.canvasItems) for(let t of state.canvasItems){     // Canvas assignments (through your Google script)
+    const key = "k|"+t.id; if(state.todoDone[key] || canvasSkipped(t.cls) || isNoSchool(t.title)) continue;
+    const g = gtOn && t.task ? gtById.get(t.task.id) : null;         // it's in Google Tasks too: what you change there wins
+    if(gtOn && t.task && !g && state.gtasksAt > state.canvasAt + 3000 && !(state.canvasKeep||{})[t.id]) continue;   // checked off or deleted in Google Tasks
+    const timed = !!(t.at || t.local);
+    let base = t.at ? new Date(t.at) : t.local ? new Date(t.local) : dueDate(t.date);
+    if(g && g.due && ymd(dueDate(g.due))!==ymd(base)){ const n = dueDate(g.due); base = timed ? new Date(n.getFullYear(), n.getMonth(), n.getDate(), base.getHours(), base.getMinutes()) : n; }
+    if(g) t = {...t, title:g.title};
+    const d = state.calMoves[key] ? movedDate(base, state.calMoves[key], !timed) : base;
+    const day = new Date(d); day.setHours(0,0,0,0);
+    if(!all && day < oldest) continue;
+    if(seen.has(cleanTitle(t.title).toLowerCase()+"|"+ymd(day))) continue;   // you also put it in your To-do calendar: show that one
+    out.push({key, uid:key, title:cleanTitle(t.title), date:d, endK:(state.calEnds[key] > ymd(d)) ? state.calEnds[key] : null, allDay:!timed, src:"canvas", canvas:t, cls:canvasClass(t.cls), desc:t.notes||"", gt:g||null});
+    seen.add(cleanTitle(t.title).toLowerCase()+"|"+ymd(day));
+  }
+  const names = state.calTitles||{};                                     // names you changed here (Study plan → rename)
+  for(const x of out) if(names[x.key]) x.title = names[x.key];
+  const left = Object.keys(state.testsGone||{}).length ? out.filter(x=>!goneTest(x.key, x.title, x.date && ymd(x.date))) : out;   // tests you deleted or marked Test done
+  return left.sort((x,y)=>(x.date?x.date.getTime():9e15)-(y.date?y.date.getTime():9e15));
+}
+// ===== Google Tasks is where what's due lives (script v2+). Google Tasks only keeps a date, so a time goes on the
+// first line of its notes ("Time: 3:30 PM"), which you can also type there yourself.
+const gtMode = ()=> !!state.tasksUrl && state.scriptV >= 2 && state.useTasks !== false;
+const GT_TIME = /^\s*time:\s*(\d{1,2})(?::(\d{2}))?\s*([ap])\.?\s*m?\.?\s*$/im;
+function gtTime(notes){
+  const m = String(notes||"").match(GT_TIME); if(!m) return null;
+  let h = +m[1] % 12; if(/p/i.test(m[3])) h += 12; const mm = +(m[2]||0);
+  return h < 24 && mm < 60 ? {h, m:mm} : null;
+}
+const gtBody = (notes)=> String(notes||"").replace(GT_TIME, "").trim();
+function gtNotes(time, desc){
+  let line = "";
+  if(time){ const [h,m] = time.split(":").map(Number); line = `Time: ${(h%12)||12}:${pad(m)} ${h<12?"AM":"PM"}`; }
+  return [line, desc||""].filter(Boolean).join("\n");
 }
 function schoolEvents(){
   return upcomingItems().filter(x=>x.date).map(x=>({uid:x.key, title:x.title, start:x.date, allDay:x.allDay}));
@@ -273,7 +691,13 @@ const TEST_PREP = {
   1:{title:"Practice test", how:"Timed practice test, then review every mistake"},
   0:{title:"Light review", how:"Skim your mistake list and flashcards. No cramming"},
 };
-function suggestions(all){
+// While one drawing pass runs (renderAll, the clock tick), nothing changes underneath it, so the heavy lookups
+// (suggestions, which big class is next, which class a title belongs to) are worked out once per pass, not dozens of times.
+let passMemo = null;
+function inPass(fn){ if(passMemo) return fn(); passMemo = new Map(); try{ return fn(); } finally{ passMemo = null; } }
+function memoPass(key, fn){ if(!passMemo) return fn(); if(!passMemo.has(key)) passMemo.set(key, fn()); return passMemo.get(key); }
+function suggestions(all){ return memoPass("sugg"+(all?1:0), ()=>suggestionsRaw(all)).map(o=>({...o})); }
+function suggestionsRaw(all){
   const {date, dk} = logical();
   const out = [];
   for(const e of schoolEvents()){
@@ -281,13 +705,15 @@ function suggestions(all){
     const days = Math.round((day - date)/864e5);
     const isTest = /test|quiz|exam|midterm|final|assessment/i.test(e.title);
     if(days < 0 || days > 10) continue;                // only things due in the next 10 days
+    if(isTest && (state.prepOff[e.uid] || goneTest(e.uid, e.title, ymd(day)))) continue;   // you removed it or finished studying for it
     const key = e.uid+"|"+dk;
     if(!all && state.recoHidden[key]) continue;
     if(!all && state.tasks.some(t=>t.date===dk && t.recoUid===e.uid)) continue;
     const subject = detectSubject(e.title), name = cleanTitle(e.title);
-    let text = name, how = "Do the next concrete piece";
+    let text = name, how = "Do the next concrete piece", desc = "";
     if(isTest && days <= 5){                                   // 5-day test prep: one step per day, shaped by the kind of test
-      const tk = days>0 && (5-days < learnDays("auto", 5) ? "learn" : techFor(5-days-learnDays("auto", 5), 5-learnDays("auto", 5), kindFor({uid:e.uid, title:e.title}).kind)), p = tk ? {title:TECH[tk].t, how:TECH[tk].how} : TEST_PREP[days];
+      const tk = days>0 && (5-days < learnDays("auto", 5) ? "learn" : techFor(5-days-learnDays("auto", 5), 5-learnDays("auto", 5), kindFor({uid:e.uid, title:e.title}).kind)), hw = tk && howIn(tk, {title:e.title}), p = tk ? {title:TECH[tk].t, how:hw ? hw.steps[0] : TECH[tk].how} : TEST_PREP[days];
+      if(hw) desc = howText(hw);
       text = `${p.title}: ${name}`;
       how = `${p.how} · ${days===0 ? "test is today" : days===1 ? "test tomorrow" : `${days} days left`}`;
     } else if(isTest){
@@ -295,7 +721,7 @@ function suggestions(all){
       text = `Heads up: ${name}`;
       how = `Your 5-day prep plan starts ${start.toLocaleDateString(undefined,{weekday:"long"})}. For now, skim your notes.`;
     }
-    out.push({key, uid:e.uid, days, subject, isTest, text, how, kind:"due", len: isTest ? 45 : 30});
+    out.push({key, uid:e.uid, days, subject, isTest, text, how, ...(desc ? {desc} : {}), kind:"due", len: isTest ? 45 : 30});
   }
   // project steps: the next unfinished step of each project, once it's within 10 days
   for(const p of state.projects||[]){
@@ -308,51 +734,208 @@ function suggestions(all){
     const by = days<0 ? `was due ${shortDay(st.date)}, catch up` : days===0 ? "finish today" : `finish by ${shortDay(st.date)}`;
     out.push({key, uid, days, subject:p.subject, text:`${st.t}: ${p.name}`, how:`Step ${i+1} of ${p.steps.length} · ${by}`, kind:"step", len:45, proj:p, step:i});
   }
-  // review reminders that are due (1, 3 and 7 days after you studied something)
+  // spaced review: topics come back 1, 2, 4, 7, 14 and 30 days apart (each gap longer than the last)
+  const hasOpen = (uid)=> state.tasks.some(t=>t.recoUid===uid && (!t.done || t.date===dk || t.doneOn===dk));
   for(const r of state.reviews||[]){
-    const dueK = reviewDate(r), days = daysFrom(date, dueK);
+    const dueK = reviewDue(r), days = daysFrom(date, dueK);
     if(days > 0) continue;
     const uid = `r|${r.id}|${r.step}`, key = uid+"|"+dk;
     if(!all && state.recoHidden[key]) continue;
-    if(!all && state.tasks.some(t=>t.date===dk && t.recoUid===uid)) continue;
-    out.push({key, uid, days, subject:r.subject, text:`Review: ${r.topic}`, how:`Quick recall ${r.step+1} of 3: blurt what you remember, then check your notes`, kind:"review", len:20, rev:r});
+    if(!all && hasOpen(uid)) continue;
+    out.push({key, uid, days, subject:r.subject, text:`Review: ${r.topic}`, how:`Blurt what you remember, then check your notes · review ${r.step+1} of ${REVIEW_GAPS.length}`, kind:"review", len:15, rev:r});
+  }
+  // things you missed on tests and homework, back for another try (the mistake log), one task per class
+  for(const m of missGroups(dk)){
+    const uid = `m|${m.subject}`, key = uid+"|"+dk;
+    if(!all && state.recoHidden[key]) continue;
+    if(!all && hasOpen(uid)) continue;
+    out.push({key, uid, days:0, subject:m.subject, text:`Redo what you missed: ${m.subject==="Other" ? "mixed" : m.subject}`, how:`${m.list.length} from your mistake log. Try each one again without looking`, desc:m.list.map(x=>"• "+x.what).join("\n"), kind:"review", len:Math.min(30, 10 + 5*Math.ceil(m.list.length/2)), miss:m.subject});
+  }
+  // flashcards from Locked that are due again (Locked spaces each card by how well you knew it)
+  for(const [u, lg] of Object.entries(state.lockedLog||{})){
+    const n = cardsDue(lg, dk); if(n < 1) continue;
+    if(u!=="_" && ((state.testsGone||{})[u]||{}).t==="del") continue;
+    const uid = `f|${u}`, key = uid+"|"+dk;
+    if(!all && state.recoHidden[key]) continue;
+    if(!all && hasOpen(uid)) continue;
+    const name = lg.name || (u==="_" ? "your cards" : "an old test");
+    out.push({key, uid, days:0, subject:lg.cls || detectSubject(name), text:`Flashcards: ${name}`, how:`${n} card${n>1?"s":""} due in Locked · the ones you miss come back sooner`, kind:"review", len:Math.min(25, Math.max(10, Math.ceil(n/12)*5)), cards:n, test:u});
   }
   return out.sort((a,b)=>a.days-b.days);
 }
 const daysFrom = (base, k)=>{ const [y,m,d] = k.split("-").map(Number); return Math.round((new Date(y,m-1,d) - base)/864e5); };
 const shortDay = (k)=>{ const [y,m,d] = k.split("-").map(Number); return new Date(y,m-1,d).toLocaleDateString(undefined,{weekday:"short", month:"short", day:"numeric"}); };
 const addDays = (k, n)=>{ const [y,m,d] = k.split("-").map(Number); return ymd(new Date(y,m-1,d+n)); };
-const REVIEW_GAPS = [1,3,7];
-const reviewDate = (r)=> addDays(r.start, REVIEW_GAPS[r.step]);
+// Spaced review: days between reviews. Each one you get through pushes the next one further out.
+const REVIEW_GAPS = [1,2,4,7,14,30];
+const OLD_GAPS = [1,3,7];                                                  // reviews used to be counted from the day you studied
+const reviewDue = (r)=> r.due || addDays(r.start, OLD_GAPS[Math.min(r.step, 2)]);
+// Locked's summary says how many seen cards were due when it was written, and how many come due on later days
+function cardsDue(lg, dk){
+  if(!lg || !lg.revDk) return 0;
+  let n = lg.revDk <= dk ? (lg.rev||0) : 0;
+  for(const [d, c] of Object.entries(lg.revAt||{})) if(d <= dk && d > lg.revDk) n += c;
+  return n;
+}
 
 // ===== Auto-fit: find open time today for a study block =====
 // First an empty gap in your schedule; if there isn't one, a Flex, Homework or Free block that has room.
+// With Balance on it tries to be done before your bedtime goal (and leaves free time alone); if nothing fits, it goes later.
 function findSlot(len, subj){
-  const now = logical().mins, start = Math.ceil((now+5)/15)*15, dayEnd = 23*60+30;
+  return findSlotUntil(len, subj, studyEnd(), !balanceOn()) || (balanceOn() ? findSlotUntil(len, subj, lateEnd(), true) : null);
+}
+function findSlotUntil(len, subj, dayEnd, useFree){
+  const now = logical().mins, lo = homeFloor(logical().dk);
+  const start = Math.max(Math.ceil((now+5)/15)*15, lo ?? 0);          // nothing before you get home
   const blocks = todaysBlocks().filter(b=>b.e > start);
   if(subj) for(const b of blocks){                       // its own class's time first
     if(b.subj!==subj || b.kind==="task") continue;
     const s = Math.max(b.s, start);
-    if(b.e - s >= len && !blocks.some(x=>x.kind==="task" && s < x.e && s+len > x.s)) return {s, e:s+len};
+    if(b.e - s >= len && s+len <= dayEnd && !blocks.some(x=>x.kind==="task" && s < x.e && s+len > x.s)) return {s, e:s+len};
   }
   let cur = start;
   for(const b of blocks){
-    if(b.s - cur >= len) return {s:cur, e:cur+len};
+    if(b.s - cur >= len && cur+len <= dayEnd) return {s:cur, e:cur+len};
     cur = Math.max(cur, b.e);
   }
   if(dayEnd - cur >= len) return {s:cur, e:cur+len};
-  // your Study block types first, then Free time
-  const prefs = [(b)=>(catOf(b.subj)||{}).kind==="study" || ["Flex","Homework"].includes(b.subj), (b)=>(catOf(b.subj)||{}).kind==="free" || b.subj==="Free"];
+  // your Study block types first, then Free time (only when nothing else fits)
+  const prefs = [(b)=>(catOf(b.subj)||{}).kind==="study" || ["Flex","Homework"].includes(b.subj)];
+  if(useFree) prefs.push((b)=>(catOf(b.subj)||{}).kind==="free" || b.subj==="Free");
   for(const pref of prefs){
     for(const b of blocks){
       if(!pref(b) || b.kind==="task") continue;
       const s = Math.max(b.s, start);
-      if(b.e - s >= len) return {s, e:s+len};
+      if(b.e - s >= len && s+len <= dayEnd) return {s, e:s+len};
     }
   }
   return null;
 }
+// ===== Auto-schedule: every task you add gets a time in today's schedule =====
+// A task with no time gets the next open spot today (Settings → Planner → Auto-schedule): its own class's time first,
+// then Homework/Flex or a gap, before your bedtime goal if it can (later only if it has to), and with a short break
+// when it'd make 50+ min back to back. Stuff that can wait (More than fits today) doesn't take a spot. If an auto time
+// goes by and it isn't done, it slides to the next open spot. A time you set or drag yourself always stays put.
+const autoSchedOn = ()=> state.autoSched !== false;
+const isAutoTime = t=> !!t.auto && !t.timeSet && !t.fixedTime;
+// how long it'll take: what you typed ("45 min", "1 hr"), else a guess from what it is
+function guessLen(t){
+  if(t.est) return t.est;
+  const n = rawLen(t); if(typedLen(t)) return n;
+  t.base = n; return learnedLen(n, t);                                  // stretched (or trimmed) by how long that class really takes you
+}
+const typedLen = t=> /\b\d{1,3}\s*(?:m|mins?|minutes?)\b|\b\d(?:\.\d)?\s*(?:h|hrs?|hours?)\b/i.test(String(t.text||""));
+function rawLen(t){
+  const s = String(t.text||"");
+  let m = s.match(/\b(\d{1,3})\s*(?:m|mins?|minutes?)\b/i); if(m && +m[1] >= 5 && +m[1] <= 180) return Math.round(+m[1]/5)*5;
+  m = s.match(/\b(\d(?:\.\d)?)\s*(?:h|hrs?|hours?)\b/i); if(m && +m[1] > 0 && +m[1] <= 3) return Math.round(+m[1]*60/5)*5;
+  if(/\b(quick|email|sign|print|submit|turn in|form|reply|text|call)\b/i.test(s)) return 15;
+  if(/\b(essay|project|paper|lab|presentation|study|test|exam|outline|draft|research)\b/i.test(s)) return 45;
+  return 30;
+}
+// the chain of timed tasks that runs right up to (dir -1) or right after (dir 1) minute m, with no 5 min gap
+function taskRun(dk, m, dir, skip){
+  const ts = state.tasks.filter(t=>t!==skip && !t.done && t.date===dk && t.from!=null);
+  let edge = m, run = 0, hit;
+  while((hit = ts.find(t=> dir < 0 ? (t.to <= edge && edge - t.to < 5) : (t.from >= edge && t.from - edge < 5)))){
+    run += hit.to - hit.from; edge = dir < 0 ? hit.from : hit.to; if(run > 600) break;
+  }
+  return {run, edge};
+}
+// the earliest open spot today for a task: inside its own class's time, Homework or Flex, or an empty gap between
+// blocks (never someone else's class, dinner, breaks or other plans). Free time only when useFree.
+function autoFind(len, subj, dayEnd, useFree){
+  const {dk, mins} = logical(), lo = homeFloor(dk);
+  const start = Math.max(Math.ceil((mins+5)/5)*5, lo ?? 0);
+  if(start + len > dayEnd) return null;
+  const blocks = todaysBlocks(), n = dayEnd - start, ok = new Uint8Array(n).fill(1);
+  const mark = (s, e, v)=>{ for(let m = Math.max(s, start); m < Math.min(e, dayEnd); m++) ok[m - start] = v; };
+  for(const b of blocks){
+    const fine = b.kind!=="task" && (b.subj===subj && !!subj || isWorkBlk(b.subj) || (useFree && KIND(b.subj)==="free"));
+    if(!fine) mark(b.s, b.e, 0);
+  }
+  for(const b of blocks) if(b.kind==="task") mark(b.s, b.e, 0);       // a timed task's time is taken, whatever's under it
+  for(let s = 0; s + len <= n; s += 5){
+    let i = 0; while(i < len && ok[s+i]) i++;
+    if(i===len) return {s:start + s, e:start + s + len};
+    s = Math.ceil((s + i + 1)/5)*5 - 5;                               // skip past what's in the way
+  }
+  return null;
+}
+// before your bedtime goal (free time left alone) first; if it has to get done and nothing's left, past the goal, then free time
+function autoFindAny(len, subj){
+  if(!balanceOn()) return autoFind(len, subj, studyEnd(), true);
+  return autoFind(len, subj, studyEnd(), false) || autoFind(len, subj, lateEnd(), false) || autoFind(len, subj, lateEnd(), true);
+}
+// an open spot today, keeping a break between tasks when they'd stack up past ~50 min
+function autoSlot(len, subj, skip){
+  const dk = logical().dk, holds = [];
+  try{
+    for(let i = 0; i < 8; i++){
+      const s = autoFindAny(len, subj); if(!s || !breaksOn()) return s;
+      const before = taskRun(dk, s.s, -1, skip), after = taskRun(dk, s.e, 1, skip);
+      if(before.run + len + after.run <= BREAK_AFTER + 10) return s;
+      // hold a break right after what's before it (or hold this spot, if it's what comes after that's too long) and look again
+      const h = before.run ? {s:s.s, e:s.s + BREAK_LEN} : {s:s.s, e:s.e};
+      const ph = {id:"~hold"+i, text:"", subject:"Other", date:dk, done:false, from:h.s, to:h.e};
+      state.tasks.push(ph); holds.push(ph);
+    }
+    return null;
+  } finally { for(const ph of holds){ const i = state.tasks.indexOf(ph); if(i>=0) state.tasks.splice(i, 1); } }
+}
+// what would happen if you added this now (for the hint under the box): {s, e}, {wait:day}, or null
+function autoPreview(text, subj){
+  const t = {id:"~preview", text, subject:subj, date:logical().dk, done:false, from:null, to:null}; t.est = guessLen(t);
+  state.tasks.push(t);
+  try{
+    const plan = balanceOn() ? todayPlan() : null, w = plan && plan.wait.find(x=>x.t===t);
+    if(w) return {wait:w.to};
+    return autoSlot(t.est, taskClass(t), t);
+  } catch(e){ return null; }
+  finally{ const i = state.tasks.indexOf(t); if(i>=0) state.tasks.splice(i, 1); }
+}
+// give one task a time today. Returns true if it got one.
+function autoPlace(t, plan){
+  const {dk} = logical();
+  if(t.done || t.from!=null || t.noAuto) return false;
+  if(plan && plan.waitIds.has(t.id)) return false;                 // can wait: it doesn't take today's time
+  const len = t._st ? STARTER_LEN : t._len || (t.starter ? restLen(t) : guessLen(t));
+  const s = autoSlot(len, taskClass(t), t); if(!s) return false;
+  if(t.date < dk){ t.carriedFrom = t.carriedFrom || t.date; t.date = dk; t.slips = (t.slips||0) + 1; }
+  t.from = s.s; t.to = s.e; t.auto = true; delete t._len; if(t._st) t.starter = true; else delete t.starter;
+  return true;
+}
+// keep today's tasks on the schedule: untimed ones get a spot, auto times that went by unfinished slide forward,
+// and auto times for stuff that can wait get let go (it isn't today's anymore). Returns how many changed.
+function autoPlaceToday(){
+  if(!autoSchedOn()) return 0;
+  const {dk, mins} = logical(); let n = easySettle();
+  for(const t of state.tasks) if(!t.done && t.from==null && !t.est && t.date<=dk && !t.noAuto) t.est = guessLen(t);   // so "what fits today" counts its real length
+  const st = starterIds(dk);
+  for(const t of state.tasks) if(st.has(t.id) && isAutoTime(t) && t.from!=null && !t.starter && (t.date < dk || t.from > mins)){   // pushed again and again: swap the full block for a starter
+    if(t.date < dk){ t.carriedFrom = t.carriedFrom || t.date; t.date = dk; t.slips = (t.slips||0) + 1; } t.from = t.to = null; n++; }
+  if(n && passMemo) passMemo.clear();
+  const plan = balanceOn() ? todayPlan() : null;
+  for(const t of state.tasks){
+    if(t.done || !isAutoTime(t) || t.from==null) continue;
+    if(plan && plan.waitIds.has(t.id) && t.from > mins){ t.from = t.to = null; n++; continue; }
+    const gone = t.date < dk || (t.date===dk && t.to <= mins && !timer.running && !checkOpen({s:t.from, e:t.to, kind:"task", task:t}, mins, dk));
+    if(gone){ if(!t.starter) t._len = t.to - t.from; t.from = t.to = null; if(t.date < dk){ t.carriedFrom = t.carriedFrom || t.date; t.date = dk; t.slips = (t.slips||0) + 1; } n++; }
+  }
+  const order = plan ? plan.keep.map(x=>x.t) : state.tasks.filter(t=>!t.done && t.date<=dk);
+  for(const t of state.tasks) if(st.has(t.id)) t._st = true;
+  for(const t of [...order.filter(t=>t._st), ...order.filter(t=>!t._st)]) if(!t.done && t.from==null && t.date<=dk && autoPlace(t, plan)) n++;   // starters get the first open spot
+  for(const t of state.tasks){ delete t._len; delete t._st; }
+  return n;
+}
+// the clock ticks every second and asks for this each time; reuse it for up to a minute (any change you make redraws and clears it)
+let bigCache = null;
 function bigClassOrder(){
+  const dk = logical().dk;
+  if(!bigCache || bigCache.dk!==dk || Date.now() - bigCache.at > 60e3) bigCache = {dk, at:Date.now(), v:memoPass("big", bigClassOrderRaw)};
+  return bigCache.v.slice();
+}
+function bigClassOrderRaw(){
   const bigs = CLASSES.filter(c=>c.level==="big").map(c=>c.name);
   if(!bigs.length) return ["a big class (set one in Settings)"];
   const soon = suggestions(true).map(x=>x.subject).find(x=>bigs.includes(x));
@@ -361,23 +944,47 @@ function bigClassOrder(){
   return soon ? [soon, ...rotated.filter(x=>x!==soon)] : rotated;
 }
 function renderRecos(){
-  const list = suggestions();
+  const list = suggestions(), plan = balanceOn() ? todayPlan() : null;
+  const room = plan ? Math.max(0, plan.budget - plan.used) : 1e9;
   $("suggCount").textContent = list.length || "";
   const pc = (state.projects||[]).filter(p=>p.steps.some(s=>!s.done)).length;
   $("projCount").textContent = pc ? `${pc} project${pc>1?"s":""} in progress` : "";
   $("recos").innerHTML = list.length ? list.map(r=>{
     const when = r.kind==="review" ? (r.days<0 ? "overdue" : "today")
                : r.days<0 ? "behind" : r.days===0 ? "today" : r.days===1 ? "tomorrow" : `in ${r.days} days`;
-    const slot = (r.kind!=="due" || r.isTest) ? findSlot(r.len) : null;
+    const slot = (r.kind!=="due" || r.isTest) && (r.days<=1 || (room >= r.len && !(plan && plan.done))) ? findSlot(r.len) : null;   // a full or finished day isn't offered more
     const tag = r.kind==="step" ? `<span class="rk">Project</span>` : r.kind==="review" ? `<span class="rk rv">Review</span>` : "";
     return `<div class="reco ${r.kind}" data-key="${esc(r.key)}"><div class="grow"><div>${tag}${esc(r.text)}</div><div class="muted small">${esc(r.how)}</div>
       ${slot ? `<button class="fit" data-s="${slot.s}" data-e="${slot.e}" title="Open time in your schedule today">${ic("clock")} Fits at ${fmt(slot.s)}–${fmt(slot.e)}</button>` : ""}</div>
       <span class="when ${r.days>3?"far":""} ${r.days<0?"late":""}">${when}</span>
       <button class="clk" title="Add to today at a time">${ICON_CLOCK}</button>
-      ${r.kind!=="due" ? `<button class="ghost ok" title="${r.kind==="review" ? "Done — schedule the next review" : "Mark this step done"}">✓</button>` : ""}
+      ${r.kind!=="due" && !r.cards ? `<button class="ghost ok" title="${r.kind==="review" ? "Done — schedule the next review" : "Mark this step done"}">✓</button>` : ""}
       <button class="primary add" title="Add to today's tasks">+ Add</button><button class="x" title="Not today">✕</button></div>`;
   }).join("") : `<div class="muted small">${ic("spark")} Nothing due in the next 10 days.</div>`;
+  renderSrList();
 }
+// Suggestions → "Spaced review": every topic that's coming back, when, and how far along it is
+let srOpen = false;
+function renderSrList(){
+  const el = $("srList"); if(!el) return;
+  const {dk} = logical(), rs = (state.reviews||[]).slice().sort((a,b)=>reviewDue(a).localeCompare(reviewDue(b)));
+  if(!rs.length){ el.innerHTML = ""; return; }
+  const when = (k)=>{ const n = daysBetween(dk, k); return n<=0 ? "today" : n===1 ? "tomorrow" : n<7 ? shortDay(k).split(",")[0] : shortDay(k).split(",").slice(0,2).join(","); };
+  el.innerHTML = `<button class="sr-head" aria-expanded="${srOpen}">${ICON_REVIEW}<b>Spaced review</b><span class="muted small">${rs.length} topic${rs.length>1?"s":""} · next ${esc(when(reviewDue(rs[0])))}</span><span class="tg-chev">${CHEV}</span></button>`
+    + (srOpen ? `<ul class="sr-rows">${rs.map(r=>`<li data-id="${esc(r.id)}" style="--cc:${classColor(r.subject)}"><span class="sr-t">${esc(r.topic)}</span>
+      <span class="sr-dots" title="Review ${Math.min(r.step+1, REVIEW_GAPS.length)} of ${REVIEW_GAPS.length}">${REVIEW_GAPS.map((g,i)=>`<i class="${i<r.step?"on":""}"></i>`).join("")}</span>
+      <span class="sr-when ${reviewDue(r)<=dk?"due":""}">${esc(when(reviewDue(r)))}</span><button class="x" title="Stop reviewing this">✕</button></li>`).join("")}</ul>` : "");
+}
+$("srList") && $("srList").addEventListener("click", async e=>{
+  if(e.target.closest(".sr-head")){ srOpen = !srOpen; renderSrList(); return; }
+  const li = e.target.closest("li[data-id]"); if(!li || !e.target.closest(".x")) return;
+  const r = (state.reviews||[]).find(x=>x.id===li.dataset.id); if(!r) return;
+  const before = state.reviews.slice(), tasks = state.tasks.slice();
+  state.reviews = state.reviews.filter(x=>x!==r);
+  state.tasks = state.tasks.filter(t=>t.done || !String(t.recoUid||"").startsWith(`r|${r.id}|`));   // its review task today goes too
+  await save("reviews"); await save("tasks"); renderAll();
+  toast(`Stopped reviewing ${esc(r.topic)}`, "It won't come back.", async ()=>{ state.reviews = before; state.tasks = tasks; await save("reviews"); await save("tasks"); renderAll(); });
+});
 // ===== Today's tasks / Suggestions tabs =====
 function showTab(tab){
   tab = String(tab||"tasks");
@@ -399,15 +1006,60 @@ $("taskTabs").addEventListener("click", e=>{ const b = e.target.closest(".tab");
 // ===== clock pop-up: give a task a time (or add a suggestion at a time) =====
 const ICON_REVIEW = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l2.5 1.5"/></svg>`;
 // ===== Review reminders =====
-async function addReview(text, subject){
-  const topic = String(text).replace(/^(study for|study|review|active recall|practice questions|map the topics|fix your mistakes|practice test|light review)\s*:?\s*/i, "").trim() || text;
+async function addReview(text, subject, opt){
+  opt = opt || {};
+  const topic = String(text).replace(/^(study for|study|review|active recall|practice questions|map the topics|fix your mistakes|practice test|light review|flashcards)\s*:?\s*/i, "").trim() || text;
   const {dk} = logical();
-  if((state.reviews||[]).some(r=>r.topic.toLowerCase()===topic.toLowerCase())){ toast("Already set", `Reviews for “${topic}” are already scheduled.`); return; }
-  const r = {id:Math.random().toString(36).slice(2), topic, subject, start:dk, step:0};
+  if((state.reviews||[]).some(r=>r.topic.toLowerCase()===topic.toLowerCase())){ if(!opt.quiet) toast("Already set", `“${esc(topic)}” is already in your spaced review.`); return null; }
+  const step = opt.step || 0;
+  const r = {id:Math.random().toString(36).slice(2), topic, subject, start:dk, step, due:addDays(dk, REVIEW_GAPS[step])};
+  if(opt.test) r.test = opt.test;
   state.reviews = [...(state.reviews||[]), r]; await save("reviews");
-  const when = REVIEW_GAPS.map(g=>shortDay(addDays(dk, g)).split(",")[0]).join(", ");
-  toast(`Reviews set: ${topic}`, `Quick recall checks on ${when}. They'll show up in Suggestions.`, async ()=>{ state.reviews = state.reviews.filter(x=>x!==r); await save("reviews"); renderAll(); });
-  renderAll();
+  if(opt.quiet){ renderAll(); return r; }
+  let k = dk; const when = REVIEW_GAPS.slice(step, step+3).map(g=>{ k = addDays(k, g); return shortDay(k).split(",")[0]; }).join(", ");
+  toast(`Spaced review: ${esc(topic)}`, `Quick 15-minute reviews ${when}, then further apart (2 weeks, a month). They show up in your tasks on the day.`, async ()=>{ state.reviews = state.reviews.filter(x=>x!==r); await save("reviews"); renderAll(); });
+  renderAll(); return r;
+}
+// Finished a review. "ok" moves to the next gap, "easy" skips one, "hard" goes back a step so it comes back soon.
+function stepReview(r, from, grade){
+  const {dk} = logical();
+  const next = grade==="hard" ? Math.max(0, from-1) : from + (grade==="easy" ? 2 : 1);
+  if(next >= REVIEW_GAPS.length){ state.reviews = (state.reviews||[]).filter(x=>x.id!==r.id); return null; }
+  r.step = next; r.start = dk; r.due = addDays(dk, grade==="hard" ? 1 : REVIEW_GAPS[next]);
+  if(!state.reviews.includes(r)) state.reviews = [...state.reviews, r];
+  return r.due;
+}
+async function finishReview(r, from){
+  const snap = {...r}, due = stepReview(r, from, "ok"); await save("reviews");
+  const regrade = async (g)=>{ const x = (state.reviews||[]).find(y=>y.id===snap.id) || {...snap}; Object.assign(x, snap); const d = stepReview(x, from, g); await save("reviews"); renderAll();
+    toast(g==="hard" ? "Got it, it'll come back tomorrow" : d ? `Next review ${esc(shortDay(d))}` : "That was the last one", g==="hard" ? "Short gaps first, then they grow again." : d ? "Skipped a step since it was easy." : `“${esc(snap.topic)}” should stick now.`); };
+  toast(due ? `Review done · next one ${esc(shortDay(due).split(",").slice(0,2).join(","))}` : `Last review done: ${esc(snap.topic)}`,
+    `${due ? `In ${daysBetween(logical().dk, due)} days. ` : "That one should stick now. "}How did it go? <span class="sr-grade"><button class="ghost mini" data-g="hard">Forgot a lot</button>${due ? `<button class="ghost mini" data-g="easy">Too easy</button>` : ""}</span>`, null, null, 9000);
+  const g = document.querySelector("#toast .sr-grade"); if(g) g.onclick = (e)=>{ const b = e.target.closest("[data-g]"); if(!b) return; $("toast").classList.remove("show"); regrade(b.dataset.g); };
+}
+// "Review it later": you finished a task that looks like learning something new (notes, reading, a lesson)
+const LEARN_RX = /\b(notes?|read(ing)?|chapter|ch\.?\s*\d|lesson|lecture|learn|section|unit|vocab|terms|study|textbook)\b/i;
+function offerReview(t){
+  if(state.srOn===false || simpleMode() || t.prepFor || t.recoUid || !LEARN_RX.test(t.text)) return;
+  if((state.reviews||[]).some(r=>r.topic.toLowerCase()===String(t.text).toLowerCase())) return;
+  toast(`Done: ${esc(t.text)}`, "Want it to come back for quick reviews so you don't forget it?", ()=>addReview(t.text, t.subject), "Review it later", 8000);
+}
+// Due reviews go straight onto today's tasks (once a day; delete one and it stays off until tomorrow)
+function autoReviewTasks(){
+  if(state.srOn===false) return false;
+  const {dk} = logical(); let n = 0;
+  for(const r of suggestions().filter(x=>x.kind==="review" && x.days<=0)){
+    state.tasks.push({id:Math.random().toString(36).slice(2), text:r.text, subject:r.subject, date:dk, done:false, from:null, to:null, recoUid:r.uid, est:r.len, desc:r.desc || r.how});
+    n++;
+  }
+  return n > 0;
+}
+const reviewOf = (t)=>{ const [k, id] = String(t.recoUid||"").split("|"); return k==="r" ? (state.reviews||[]).find(r=>r.id===id) : null; };
+// the Locked button on a review task: flashcards open that test's cards, a topic from a test opens active recall for it
+function lockedForReview(t){
+  const u = String(t.recoUid||"");
+  if(u.startsWith("f|")){ const id = u.slice(2); return {test:id==="_" ? "" : id, tech:"flash", task:t.id}; }
+  const r = reviewOf(t); return r && r.test ? {test:r.test, tech:"recall", task:t.id} : null;
 }
 // a project step or review got done (from Suggestions ✓ or by checking off its task)
 async function finishSuggestion(uid){
@@ -418,10 +1070,8 @@ async function finishSuggestion(uid){
     if(p.steps.every(s=>s.done)) toast(`Project done: ${p.name}`, "Every step is finished.");
   } else if(kind==="r"){
     const r = (state.reviews||[]).find(x=>x.id===id); if(!r || r.step!==+idx) return;
-    r.step++; r.start = r.step < REVIEW_GAPS.length ? addDays(logical().dk, -REVIEW_GAPS[r.step-1]) : r.start;   // next gap counts from today
-    if(r.step >= REVIEW_GAPS.length) state.reviews = state.reviews.filter(x=>x!==r);
-    await save("reviews");
-  }
+    await finishReview(r, r.step);
+  } else if(kind==="m") await finishMisses(id);
 }
 // Line icons in the same thin style as the pencil (used instead of emoji everywhere)
 const IC = {
@@ -435,7 +1085,16 @@ const IC = {
   play:'<path d="M8 5.5v13l10-6.5z"/>',
   pause:'<path d="M9 5.5v13M15 5.5v13"/>',
   lock:'<rect x="5" y="11" width="14" height="9.5" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  check:'<circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.6 2.6 4.9-5.4"/>',
   cup:'<path d="M5 9h11v4.5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16M9 3.5v2.5M12 3.5v2.5"/>',
+  later:'<path d="M4 12h13"/><path d="M13 7l5 5-5 5"/><path d="M20 5v14"/>',
+  plus10:'<circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/>',
+  tick:'<path d="M6.5 12.5l3.5 3.5 7.5-8"/>',
+  list:'<path d="M9.5 7h10M9.5 12h10M9.5 17h10"/><path d="M4.5 6.8l1 1 1.8-2M4.5 11.8l1 1 1.8-2"/><circle cx="5.6" cy="17" r="1.1"/>',
+  redo:'<path d="M19 12a7 7 0 1 1-2-4.9"/><path d="M19 4v4h-4"/><path d="M10 10l4 4M14 10l-4 4"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M18 6l-1.4 1.4M7.4 16.6L6 18"/>',
+  x:'<path d="M7 7l10 10M17 7L7 17"/>',
+  trash:'<path d="M4.5 7h15"/><path d="M9.5 7V5h5v2"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10.5 11v5M13.5 11v5"/>',
 };
 const ic = (n)=> `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 const ICON_CLOCK = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
@@ -465,7 +1124,7 @@ $("tpSet").onclick = async ()=>{
   if(to <= from) to = from + 60;
   if(tpTarget.kind==="task"){
     const t = state.tasks.find(x=>x.id===tpTarget.id);
-    if(t){ t.from = from; t.to = to; t.date = dk; }          // a carried-over task becomes today's
+    if(t){ t.from = from; t.to = to; t.date = dk; t.timeSet = true; delete t.noAuto; }   // a carried-over task becomes today's; your time stays put
   } else {
     const r = suggestions().find(x=>x.key===tpTarget.key);
     if(r) state.tasks.push({id:Math.random().toString(36).slice(2), text:r.text, subject:r.subject, date:dk, done:false, from, to, recoUid:r.uid});
@@ -474,7 +1133,7 @@ $("tpSet").onclick = async ()=>{
 };
 $("tpClear").onclick = async ()=>{
   const t = tpTarget && state.tasks.find(x=>x.id===tpTarget.id);
-  if(t){ t.from = null; t.to = null; }
+  if(t){ t.from = null; t.to = null; t.noAuto = true; t.auto = false; }      // no time on purpose: auto-schedule leaves it alone
   closeTimePop(); await save("tasks"); renderAll();
 };
 $("timePop").addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); $("tpSet").click(); } if(e.key==="Escape") closeTimePop(); });
@@ -489,7 +1148,7 @@ $("recos").addEventListener("click", async e=>{
     await save("tasks"); toast(`Added “${r.text}”`, `Today, ${fmt(+e.target.dataset.s)}–${fmt(+e.target.dataset.e)}. It's on your schedule.`);
   } else if(e.target.matches(".ok")){ await finishSuggestion(r.uid); }
   else if(e.target.matches(".add")){
-    state.tasks.push({id:Math.random().toString(36).slice(2), text:r.text, subject:r.subject, date:logical().dk, done:false, from:null, to:null, recoUid:r.uid});
+    state.tasks.push({id:Math.random().toString(36).slice(2), text:r.text, subject:r.subject, date:logical().dk, done:false, from:null, to:null, recoUid:r.uid, ...(r.kind==="review" ? {est:r.len, desc:r.desc || r.how} : r.desc ? {desc:r.desc} : {})});
     await save("tasks");
   } else if(e.target.matches(".x")){ state.recoHidden[r.key]=true; await save("recoHidden"); }
   else return;
@@ -521,34 +1180,66 @@ function schedSplit(t){
 const durTxt = m=> m<60 ? `${m} min` : (m%60 ? `${Math.floor(m/60)} hr ${m%60}` : `${m/60} hr`);
 function renderSchedule(){
   if(!$("editor").classList.contains("hidden")) return;
-  const {cur, mins, blocks} = currentBlock();
-  const {date, dk} = logical();
-  $("dayName").textContent = date.toLocaleDateString(undefined,{weekday:"long"});
-  // today's reminders: timed ones are flagged at their spot in the schedule, the rest in a bar on top
+  const today = logical().dk;
+  if(schedOff > SCHED_AHEAD) schedOff = 0;
+  const ahead = schedOff > 0;
+  const cb = ahead ? null : currentBlock(), blocks = ahead ? todaysBlocks(false, addDays(today, schedOff)) : cb.blocks;
+  const mins = ahead ? -1 : cb.mins, pc = ahead ? null : pendingCheck(blocks, mins), cur = ahead ? null : (pc ? pc.b : cb.cur);
+  const {date, dk} = viewDay();
+  $("dayName").textContent = !ahead ? date.toLocaleDateString(undefined,{weekday:"long"}) : schedOff===1 ? "Tomorrow" : date.toLocaleDateString(undefined,{weekday:"long", month:"short", day:"numeric"});
+  $("schedBack").classList.toggle("hidden", !ahead);
+  $("schedule").classList.toggle("ahead", ahead);
+  renderSchedDays();
+  // that day's reminders: timed ones are flagged at their spot in the schedule, the rest in a bar on top
   const rems = remindersOn(dk);
   const timed = rems.filter(r=>r.time && r.repeat!=="allday").map(r=>({r, m:dayMin(hhmmToMin(r.time))})).sort((a,b)=>a.m-b.m);
   const untimed = rems.filter(r=>!r.time || r.repeat==="allday").sort((a,b)=>(b.repeat==="allday")-(a.repeat==="allday"));
-  $("remFlags").innerHTML = untimed.length ? `<div class="rem-flags">${ic("bell")} ${untimed.map(r=>`<button class="rem-flag ${r.repeat==="allday"?"allday":""} ${remDone(r,dk)?"done":""}" data-id="${r.id}" title="${r.repeat==="allday" ? "All day: you'll get a nudge about every hour until you check it off. Click to check it off." : "Click to check it off"}">${esc(r.text)}${r.repeat==="allday" && !remDone(r,dk) ? `<span class="ad">all day</span>` : ""}</button>`).join("")}</div>` : "";
-  const flagLi = x=>`<li class="rem-line ${remDone(x.r,dk)?"done":""} ${x.m<=mins?"past":""}" data-id="${x.r.id}" title="Reminder: click to check it off"><span class="tm">${fmt(x.m)}</span><span class="what">${ic("bell")} ${esc(x.r.text)}</span></li>`;
+  const due = ahead ? dueOnDay(dk) : [];
+  $("remFlags").innerHTML = breakFlag(dk) + (due.length ? `<div class="rem-flags due-flags">${ic("cal")} ${due.map(x=>`<span class="rem-flag${x.test?" test":""}">${esc(x.title)}${x.test?`<span class="ad">test</span>`:""}</span>`).join("")}</div>` : "")
+    + (untimed.length && ahead ? `<div class="rem-flags">${ic("bell")} ${untimed.map(r=>`<span class="rem-flag">${esc(r.text)}${r.repeat==="allday" ? `<span class="ad">all day</span>` : ""}</span>`).join("")}</div>` : "")
+    + (untimed.length && !ahead ? `<div class="rem-flags">${ic("bell")} ${untimed.map(r=>`<button class="rem-flag ${r.repeat==="allday"?"allday":""} ${remDone(r,dk)?"done":""}" data-id="${r.id}" title="${r.repeat==="allday" ? "All day: you'll get a nudge about every hour until you check it off. Click to check it off." : "Click to check it off"}">${esc(r.text)}${r.repeat==="allday" && !remDone(r,dk) ? `<span class="ad">all day</span>` : ""}</button>`).join("")}</div>` : "");
+  const sum = $("schedSum");
+  if(ahead){                                                   // a day ahead: how much work is already on it
+    const mine = state.tasks.filter(t=>!t.done && t.date===dk), m = mine.reduce((n,t)=>n+taskLen(t), 0), preps = mine.filter(t=>t.prepFor).length;
+    sum.textContent = mine.length ? `${durTxt(m)} of work planned · ${mine.length} ${mine.length===1?"task":"tasks"}${preps ? ` (${preps} test study)` : ""}` : "No tasks planned yet";
+  }
+  sum.classList.toggle("hidden", !ahead);
+  if(balanceOn()) timed.push({bed:true, m:bedMin()}), timed.sort((a,b)=>a.m-b.m);
+  const bedLi = x=>`<li class="bed-line ${x.m<=mins?"past":""}" title="Your bedtime goal (Settings → Planner). Lock In tries to have study done ${WIND_DOWN} min before it, but will still plan something that has to get done."><span class="tm">${fmt(x.m)}</span><span class="what">${ic("moon")} Bed <span class="w2">goal: done by ${fmt(x.m - WIND_DOWN)}</span></span></li>`;
+  const flagLi = x=> x.bed ? bedLi(x) : `<li class="rem-line ${remDone(x.r,dk)?"done":""} ${x.m<=mins?"past":""}"${ahead ? "" : ` data-id="${x.r.id}"`} title="Reminder: click to check it off"><span class="tm">${fmt(x.m)}</span><span class="what">${ic("bell")} ${esc(x.r.text)}</span></li>`;
   let ti = 0, html = "";
   for(const b of blocks){
     while(ti < timed.length && timed[ti].m < b.s) html += flagLi(timed[ti++]);
-    const cls = [b.kind, b===cur?"current":"", b.e<=mins?"past":"", b.task&&b.task.done?"done":""].join(" ");
-    const q = (b.queue||[]).map(t=>{ const sp = schedSplit(t); return `<span class="queue ${t.done?"done":""}" data-k="q:${t.id}" draggable="true" title="Drag to give it its own time" style="--cc:${classColor(taskGroupOf(t))}"><i class="sq-dot"></i>${esc(sp.main)}${sp.sub?`<span class="sq-sub">${esc(sp.sub)}</span>`:""}</span>`; }).join("");
+    const lateBlk = balanceOn() && !b.task && !(b.queue && b.queue.length) && b.s >= studyEnd() && !notStudy(b) && !["Shutdown"].includes(b.subj);   // nothing needs this late study time
+    if(lateBlk) b.note = "past your bedtime goal: only if you need it";
+    const cls = [b.kind, b===cur?"current":"", b.auto?"auto-brk":"", pc&&b===pc.b?"checking":"", b.e<=mins?"past":"", b.task&&b.task.done?"done":"", lateBlk?"after-bed":""].join(" ");
+    const q = (b.queue||[]).map(t=>{ const sp = schedSplit(t); return `<span class="queue ${t.done?"done":""}" ${ahead ? `title="${esc(t.text)}"` : `data-k="q:${t.id}" draggable="true" title="Drag to give it its own time"`} style="--cc:${classColor(taskGroupOf(t))}"><i class="sq-dot"></i>${esc(sp.main)}${sp.sub?`<span class="sq-sub">${esc(sp.sub)}</span>`:""}</span>`; }).join("");
     const sp = b.task ? schedSplit(b.task) : {main:b.what, sub:""};
     const col = b.task ? classColor(taskGroupOf(b.task)) : (CLASSES.some(c=>c.name===b.subj) ? classColor(b.subj) : "");
     const sub = sp.sub || (b.task && b.task.subject && b.task.subject!=="Other" ? b.task.subject : "");
-    const dk2 = b.task ? `t:${b.task.id}` : (b.src!=null ? `b:${b.src}:${b.off}` : "");
-    html += `<li class="${cls}${col?" cc":""}"${col?` style="--cc:${col}"`:""} title="${fmt(b.s)}–${fmt(b.e)}${dk2?" · drag to move":""}" data-s="${b.s}" data-e="${b.e}"${dk2?` data-k="${dk2}" draggable="true"`:""}><span class="tm">${fmt(b.s)}<span class="dur">${durTxt(b.e-b.s)}</span></span><span class="what"><span class="w1">${esc(sp.main)}</span>${sub?`<span class="w2">${esc(sub)}</span>`:b.note?`<span class="w2 nt">${esc(b.full ? b.note.replace(/due/, `due (was ${durTxt(b.full)})`) : b.note)}</span>`:""}${q}</span></li>`;
+    const dk2 = ahead ? "" : b.task ? `t:${b.task.id}` : (b.src!=null ? `b:${b.src}:${b.off}` : "");      // dragging is for today
+    const rt = !b.task && routineOf(b.subj), rl = rt ? routineLeft(rt, dk) : null;
+    if(rt){                                                     // a checklist block: its things, crossed off as you go
+      const all = !rl.length && rt.items.length;
+      const open = rtOpen.has(rt.id);
+      html += `<li class="${cls} routine${all?" all":""}${open?" open":""}" data-rt="${rt.id}" aria-expanded="${open}" title="${fmt(b.s)}–${fmt(b.e)} · click to ${open ? "hide" : "see"} the list"${dk2?", drag to move":""}" data-s="${b.s}" data-e="${b.e}"${dk2?` data-k="${dk2}" draggable="true"`:""}><span class="tm">${fmt(b.s)}<span class="dur">${durTxt(b.e-b.s)}</span></span><span class="what"><span class="w1">${ic("list")} ${esc(b.what && b.what!==b.subj ? b.what : rt.name)}${rt.items.length ? ` <span class="rt-n">${rt.items.length-rl.length}/${rt.items.length}</span>` : ""}<span class="rt-chev">${CHEV}</span>${b.more ? ` <span class="w2 nt">+${b.more} min</span>` : ""}</span><span class="w2 rt-items">${rt.items.map((x,i)=> ahead ? `<span class="${rl.includes(x)?"":"ok"}">${esc(x)}</span>`
+        : `<button type="button" class="rt-chk${rl.includes(x)?"":" ok"}" data-i="${i}" aria-pressed="${!rl.includes(x)}" title="${rl.includes(x) ? "Check it off" : "Done. Click to undo"}"><i class="rt-box">${ic("tick")}</i>${esc(x)}</button>`).join("")}</span></span></li>`;
+      continue;
+    }
+    html += `<li class="${cls}${col?" cc":""}"${col?` style="--cc:${col}"`:""} title="${fmt(b.s)}–${fmt(b.e)}${dk2?" · drag to move":""}" data-s="${b.s}" data-e="${b.e}"${dk2?` data-k="${dk2}" draggable="true"`:""}><span class="tm">${fmt(b.s)}<span class="dur">${durTxt(b.e-b.s)}</span></span><span class="what"><span class="w1">${b.auto ? ic("cup")+" " : ""}${esc(sp.main)}${b.more ? ` <span class="w2 nt">+${b.more} min</span>` : ""}</span>${sub?`<span class="w2">${esc(sub)}</span>`:b.note?`<span class="w2 nt">${esc(b.full ? b.note.replace(/due/, `due (was ${durTxt(b.full)})`) : b.note)}</span>`:""}${q}</span></li>`;
   }
   while(ti < timed.length) html += flagLi(timed[ti++]);
-  $("schedule").innerHTML = html || `<li class="sched-empty"><div class="se-title">Start adding!</div>
+  $("schedule").innerHTML = html || (ahead ? `<li class="muted small">Nothing scheduled${ahead ? ` for ${schedOff===1 ? "tomorrow" : date.toLocaleDateString(undefined,{weekday:"long"})} yet` : ""}. Click the pencil to add blocks.</li>`
+    : `<li class="sched-empty"><div class="se-title">Start adding!</div>
       <div class="muted small">Build your day: study blocks, practice, breaks, whatever works for you.</div>
-      <button class="primary mini" id="startAdding">+ Add your first block</button></li>`;
+      <button class="primary mini" id="startAdding">+ Add your first block</button></li>`);
   const sa = $("startAdding"); if(sa) sa.onclick = ()=>{ openEditor(); if(!document.querySelector("#editRows .edit-row")) $("addRow").click(); };
+  const rp = $("taskPop");                                       // a checklist pop-up that's open stays attached to its block
+  if(rp && rp.dataset.rt){ const li = $("schedule").querySelector(`li[data-rt="${rp.dataset.rt}"]`); if(li){ li.classList.add("tp-from"); rp._anchor = li; } }
+  schedFit();
   // "Got home at" slider — only when it's on (Settings) and it's one of its days
   const {dow} = logical();
-  $("homeWrap").style.display = homeActive(dow) ? "" : "none";
+  $("homeWrap").style.display = homeActive(dow, logical().dk) ? "" : "none";
   const a = state.arrival[dk] ?? homeBase();
   $("homeSlider").value = a; $("homeLabel").textContent = fmt(a);
 }
@@ -562,31 +1253,70 @@ function renderNow(){
     $("clock").setAttribute("aria-label", now.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}));
   }
   $("date").textContent = now.toLocaleDateString(undefined,{weekday:"long", month:"long", day:"numeric"});
-  const {cur, next, mins} = currentBlock();
+  const {cur, next, mins, blocks} = currentBlock();
+  const pc = pendingCheck(blocks, mins);
+  $("nowCard").classList.toggle("checking", !!pc);
+  if(pc){ renderEasy(null, true); renderCheck(pc, mins, cur || next); return; }
+  $("nowCheck").innerHTML = ""; $("nowCheck").dataset.k = "";
   if(cur){
     const left = Math.max(0, Math.ceil(cur.e-mins));
-    $("nowTitle").innerHTML = (cur.kind==="task"?ic("pin")+" ":"") + esc(cur.what);
+    $("nowTitle").innerHTML = (cur.kind==="task"?ic("pin")+" ":cur.kind==="routine"?ic("list")+" ":"") + esc(cur.what);
     $("nowMeta").textContent = `${fmt(cur.s)} – ${fmt(cur.e)} · ${left} min left` + (cur.queue && cur.queue.length ? ` · Do: ${cur.queue.map(t=>t.text).join(", ")}` : "");
     $("nowBar").style.width = Math.min(100,(mins-cur.s)/(cur.e-cur.s)*100)+"%";
-    $("nowTip").textContent = tipFor(cur.subj);
+    $("nowTip").textContent = balanceOn() && mins >= studyEnd() && !notStudy(cur) && cur.kind!=="task" && cur.subj!=="Shutdown"
+      ? `You're past your ${fmt(studyEnd())} goal (bed at ${fmt(bedMin())}). If this has to get done, finish it, then call it a night.` : (cur.kind==="routine" ? routineTip(cur.subj) : tipFor(cur.subj));
   } else {
-    const t = openTasks()[0];
     const emptyDay = !currentBlock().blocks.length;
-    $("nowTitle").textContent = next ? "Open time" : t ? "Keep pushing" : emptyDay ? "Your day is open" : "All clear ✓";
-    $("nowMeta").textContent = t ? `Next task: ${t.text}` : next ? "" : emptyDay ? "Add blocks to your Schedule and they'll show up here as you go." : "Everything's checked off. Hit Sleeping now when you call it.";
+    const p = balanceOn() ? todayPlan() : null;
+    const t = p ? (p.keep.map(x=>x.t).sort((a,b)=>(a.from??9999)-(b.from??9999))[0] || null) : openTasks()[0];
+    if(p && p.late && mins < p.bed + 240){                       // past the goal: a nudge, not a stop
+      $("nowTitle").textContent = t ? (mins < p.bed ? "Wrapping up" : "Past your bedtime") : (mins < p.bed ? "Wind down" : "Past your bedtime");
+      $("nowMeta").textContent = t ? (p.must.length ? `Due tomorrow first: ${p.must.map(x=>x.t.text).join(", ")}` : `Next task: ${t.text}. Only if it can't wait.`) : (mins < p.bed ? `Bed at ${fmt(p.bed)}.` : "Sleep is part of the plan.");
+    } else if(p && p.done && !t){
+      $("nowTitle").textContent = "Done for today";
+      $("nowMeta").textContent = `Everything you planned is finished. Free until bed at ${fmt(p.bed)}.`;
+    } else {
+      $("nowTitle").textContent = next ? "Open time" : t ? "Next up" : emptyDay ? "Your day is open" : "All clear ✓";
+      $("nowMeta").textContent = t ? `Next task: ${t.text}` : next ? "" : emptyDay ? "Add blocks to your Schedule and they'll show up here as you go." : "Everything's checked off. Hit Sleeping now when you call it.";
+    }
     $("nowBar").style.width = "0";
     $("nowTip").textContent = t ? tipFor(t.subject) : "";
   }
   $("nowTip").style.display = $("nowTip").textContent ? "" : "none";
-  $("nextUp").textContent = next ? `Next: ${next.what} at ${fmt(next.s)}` : "";
+  $("nextUp").textContent = next ? `Next: ${next.what} at ${fmt(next.s)}` + (next.task && easyOn() && stepOf(next.task) ? `. Start with: ${stepOf(next.task)}` : "") : "";
+  renderEasy(cur);
 }
+
+function renderCheck(pc, mins, up){
+  const {dk} = logical(), c = state.checks[dk] = state.checks[dk] || {}, sk = "~"+pc.k;
+  if(c[sk]==null){ c[sk] = mins; save("checks"); }                  // the 2 min start when you first see it
+  const left = Math.max(0, Math.ceil((c[sk] + CHECK_MIN - mins)*60));
+  const names = pc.tasks.filter(t=>!t.done).map(t=>t.text);
+  $("nowTitle").textContent = pc.touched ? `Done with ${pc.b.what}?` : `Did you get to ${pc.b.what}?`;
+  $("nowMeta").textContent = (pc.touched ? "Time's up for this block." : "No timer ran and nothing got checked off during it.") + (names.length ? ` ${names.length===1 ? "Task" : "Tasks"}: ${names.join(", ")}` : "");
+  $("nowBar").style.width = "100%";
+  $("nowTip").textContent = ""; $("nowTip").style.display = "none";
+  const key = pc.k + "|" + pc.touched;
+  if($("nowCheck").dataset.k !== key){
+    $("nowCheck").dataset.k = key;
+    const go = !pc.touched && easyOn() && pc.tasks.some(t=>!t.done);             // didn't start: starting small comes before moving it
+    $("nowCheck").innerHTML = go ? `<button class="primary mini" data-ck="now">${ic("play")} Just ${easyMin()} min now</button><button class="ghost mini" data-ck="done">${ic("check")} Did it</button><button class="ghost mini" data-ck="later">${ic("later")} Move it</button>` : `<button class="${pc.touched?"primary":"ghost"} mini" data-ck="done">${ic("check")} ${pc.touched ? "Done" : "Did it"}</button>`
+      + `<button class="ghost mini" data-ck="more">${ic("plus10")} ${EXTRA_MIN} more min</button>`
+      + `<button class="${pc.touched?"ghost":"primary"} mini" data-ck="later">${ic("later")} ${pc.touched ? "Not done, move it" : "Didn't start, move it"}</button>`;
+  }
+  $("nextUp").textContent = `Moving on in ${Math.floor(left/60)}:${pad(left%60)}` + (up ? ` · then ${up.what}${up.s > mins ? " at "+fmt(up.s) : ""}` : "");
+}
+$("nowCheck").addEventListener("click", e=>{ const b = e.target.closest("[data-ck]"); if(b) answerCheck(b.dataset.ck); });
 
 // ===== schedule editor =====
 // Dropdown = your classes + your block types + Other (anything older you saved still shows so it isn't lost)
 function subjOptions(sel){
   const L = blockTypes();
-  if(sel && !L.includes(sel)) L.splice(L.length-1, 0, sel);
-  return L.map(s=>`<option ${s===sel?"selected":""}>${esc(s)}</option>`).join("") + `<option value="__edit">✎ Edit this list…</option>`;
+  const rt = String(sel||"").startsWith("routine:");
+  if(sel && !rt && !L.includes(sel)) L.splice(L.length-1, 0, sel);
+  return L.map(s=>`<option ${s===sel?"selected":""}>${esc(s)}</option>`).join("")
+    + (routines().length || rt ? `<optgroup label="Checklists">${routines().map(r=>`<option value="routine:${r.id}" ${sel==="routine:"+r.id?"selected":""}>${esc(r.name)}</option>`).join("")}</optgroup>` : "")
+    + `<option value="__edit">✎ Edit this list…</option>`;
 }
 function refreshEditorSelects(){ document.querySelectorAll("#editRows .ej").forEach(sel=>{ const v = sel.dataset.prev || sel.value; sel.innerHTML = subjOptions(v); sel.dataset.prev = sel.value; }); }
 function editRow(b){
@@ -600,37 +1330,105 @@ function editRow(b){
   return div;
 }
 function openEditor(){
-  const {dk, dow, date} = logical();
+  const {dk, dow, date} = viewDay();
   const rows = $("editRows"); rows.innerHTML = "";
   baseBlocks(dk, dow).forEach(b=>rows.appendChild(editRow(b)));
   const wd = date.toLocaleDateString(undefined,{weekday:"long"});
   $("saveWeekly").textContent = `Save for every ${wd}`;
-  $("editNote").textContent = (homeActive(dow) ? `Times are for getting home at ${fmt(homeBase())} — the Got-home-at slider moves everything from then on. ` : "")
-    + "Timed tasks (from the task box) go on top of these automatically." + (state.dayPlans[dk] ? " (Today has its own custom plan.)" : "");
+  $("editNote").textContent = (homeActive(dow, dk) ? `Times are for getting home at ${fmt(homeBase())} — the Got-home-at slider moves everything from then on. ` : "")
+    + "Timed tasks (from the task box) go on top of these automatically." + (state.dayPlans[dk] ? ` (${schedOff ? "This day" : "Today"} has its own custom plan.)` : "");
+  $("saveToday").textContent = schedOff ? `Save for ${schedOff===1 ? "tomorrow" : shortDay(dk)} only` : "Save for today";
   $("saveAll").textContent = "Save for all days";
   $("saveGroup").textContent = (dow===0 || dow===6) ? "Save for the weekend" : "Save for all weekdays";
-  $("schedule").classList.add("hidden"); $("editor").classList.remove("hidden"); $("editBtn").classList.add("hidden");
+  breakEditor(dk, dow);
+  $("schedule").classList.add("hidden"); $("editor").classList.remove("hidden"); $("editBtn").classList.add("hidden"); $("schedDays").classList.add("hidden"); $("schedSum").classList.add("hidden");
+  $("schedFold").classList.add("hidden"); $("cancelEdit").classList.remove("hidden");
 }
-function closeEditor(){ $("editor").classList.add("hidden"); $("schedule").classList.remove("hidden"); $("editBtn").classList.remove("hidden"); renderSchedule(); renderNow(); }
+function closeEditor(){ $("editor").classList.add("hidden"); $("schedule").classList.remove("hidden"); $("editBtn").classList.remove("hidden"); $("schedDays").classList.remove("hidden"); $("schedFold").classList.remove("hidden"); $("cancelEdit").classList.add("hidden"); renderSchedule(); renderNow(); }
 function readRows(){
   return [...document.querySelectorAll("#editRows .edit-row")].map(r=>({
     s:r.querySelector(".es").value, e:r.querySelector(".ee").value,
-    what:r.querySelector(".ew").value.trim() || r.querySelector(".ej").value, subj:r.querySelector(".ej").value
+    what:r.querySelector(".ew").value.trim() || (r.querySelector(".ej").selectedOptions[0] || {}).textContent || r.querySelector(".ej").value, subj:r.querySelector(".ej").value
   })).filter(b=>b.s && b.e).sort((a,b)=>dayMin(hhmmToMin(a.s))-dayMin(hhmmToMin(b.s)));
 }
 $("editBtn").onclick = openEditor;
+// Short schedule: a small window that starts at what's live now; scroll inside it for earlier/later blocks
+var schedScrolledAt = 0, schedAuto = false;
+function schedFit(force){
+  const ul = $("schedule"), on = !!state.schedCompact;
+  ul.classList.toggle("compact", on);
+  const fb = $("schedFold"); fb.classList.toggle("on", on); fb.setAttribute("aria-pressed", on);
+  fb.title = on ? "Show the whole schedule" : "Make it shorter (shows what's live now)";
+  if(!on || (!force && Date.now() - schedScrolledAt < 120e3)) { schedEdges(); return; }   // they scrolled lately: leave it
+  const now = ul.querySelector("li.checking") || ul.querySelector("li.current") || ul.querySelector("li:not(.past)");
+  const prev = now && now.previousElementSibling;
+  // show a sliver of the block before, so it's clear you can scroll up
+  const top = !now ? ul.scrollHeight : prev ? now.offsetTop - 18 : 0;
+  schedAuto = true; ul.scrollTop = Math.max(0, top);
+  requestAnimationFrame(()=>{ schedAuto = false; schedEdges(); });
+}
+function schedEdges(){
+  const ul = $("schedule"), on = ul.classList.contains("compact");
+  ul.classList.toggle("more-up", on && ul.scrollTop > 4);
+  ul.classList.toggle("more-down", on && ul.scrollTop + ul.clientHeight < ul.scrollHeight - 4);
+}
+$("schedule").addEventListener("scroll", ()=>{ if(!schedAuto) schedScrolledAt = Date.now(); schedEdges(); }, {passive:true});
+// ===== Look ahead: a strip of days on the Schedule card (Today, Tmrw, Sun…). Pick one to see that day's blocks with
+// its tasks and test study already in them; ‹ › flip a week. Not saved: a new tab always opens on today.
+var schedOff = 0;
+var SCHED_AHEAD = 55;                                          // 8 weeks out
+function dowOf(k){ const [y,m,d] = k.split("-").map(Number); return new Date(y,m-1,d).getDay(); }
+function viewDay(){
+  const L = logical(); if(!schedOff) return L;
+  const dk = addDays(L.dk, schedOff), [y,m,d] = dk.split("-").map(Number), date = new Date(y,m-1,d);
+  return {dk, dow:date.getDay(), date, mins:-1};
+}
+// calendar things due that day (tests first)
+function dueOnDay(dk){
+  return upcomingItems().filter(x=>x.date && (ymd(x.date)===dk || (x.endK && ymd(x.date) < dk && x.endK >= dk)))
+    .map(x=>({title:x.title, test:isTestTitle(x.title)})).sort((a,b)=>b.test-a.test).slice(0, 6);
+}
+function renderSchedDays(){
+  const el = $("schedDays"), today = logical().dk, wk = Math.floor(schedOff/7), start = wk*7;
+  const items = upcomingItems(), dueN = {}, testN = {};
+  for(const x of items){ if(!x.date) continue; const k = ymd(x.date); dueN[k] = (dueN[k]||0) + 1; if(isTestTitle(x.title)) testN[k] = 1; }
+  const load = {}; for(const t of state.tasks) if(!t.done) load[t.date] = (load[t.date]||0) + taskLen(t);
+  let h = `<button class="sd-arr" data-w="-1" ${wk ? "" : "disabled"} title="Week before" aria-label="Week before"><svg viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></svg></button>`;
+  for(let i = start; i < start + 7; i++){
+    const k = addDays(today, i), [y,m,d] = k.split("-").map(Number), dt = new Date(y,m-1,d);
+    const name = i===0 ? "Today" : i===1 ? "Tmrw" : dt.toLocaleDateString(undefined,{weekday:"short"});
+    const ld = load[k]||0, pct = Math.min(100, Math.round(ld/capFor(k)*100));
+    const tip = `${dt.toLocaleDateString(undefined,{weekday:"long", month:"short", day:"numeric"})}${ld ? ` · ${durTxt(ld)} of work` : ""}${testN[k] ? " · test" : dueN[k] ? ` · ${dueN[k]} due` : ""}`;
+    h += `<button class="sd-day${i===schedOff?" on":""}${testN[k]?" test":dueN[k]?" due":""}${i>SCHED_AHEAD?" off":""}" data-o="${i}" role="tab" aria-selected="${i===schedOff}" title="${esc(tip)}" ${i>SCHED_AHEAD?"disabled":""}>`
+      + `<span class="sd-n">${name}</span><span class="sd-d">${d}</span><span class="sd-load"><i style="width:${pct}%"></i></span></button>`;
+  }
+  h += `<button class="sd-arr" data-w="1" ${start + 7 > SCHED_AHEAD ? "disabled" : ""} title="Next week" aria-label="Next week"><svg viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></svg></button>`;
+  if(el.dataset.h !== h){ el.innerHTML = h; el.dataset.h = h; }
+}
+function schedGo(o){
+  o = Math.max(0, Math.min(SCHED_AHEAD, o)); if(o===schedOff) return;
+  if($("taskPop") && $("taskPop").dataset.rt) closeTaskPop(true);
+  schedOff = o; schedScrolledAt = 0; renderSchedule(); schedFit(true);
+}
+$("schedDays").addEventListener("click", e=>{
+  const d = e.target.closest(".sd-day[data-o]"); if(d){ schedGo(+d.dataset.o); return; }
+  const a = e.target.closest(".sd-arr[data-w]"); if(!a) return;
+  const wk = Math.floor(schedOff/7) + (+a.dataset.w); schedGo(wk<=0 ? 0 : wk*7);
+});
+$("schedBack").onclick = ()=>schedGo(0);
+$("schedFold").onclick = async ()=>{ state.schedCompact = !state.schedCompact; schedScrolledAt = 0; await save("schedCompact"); schedFit(true); };
 $("cancelEdit").onclick = closeEditor;
 $("addRow").onclick = ()=>{
   const rows = [...document.querySelectorAll("#editRows .edit-row")];
-  const last = rows.length ? rows[rows.length-1].querySelector(".ee").value : minToHHMM(homeActive(logical().dow) ? homeBase() : HOME_DEFAULT);
+  const last = rows.length ? rows[rows.length-1].querySelector(".ee").value : minToHHMM(homeActive(viewDay().dow, viewDay().dk) ? homeBase() : HOME_DEFAULT);
   const end = minToHHMM(hhmmToMin(last)+30);
   $("editRows").appendChild(editRow({s:last, e:end, what:"", subj:"Other"}));
 };
-$("saveToday").onclick = async ()=>{ const {dk}=logical(); state.dayPlans[dk]=readRows(); await save("dayPlans"); closeEditor(); };
-$("saveWeekly").onclick = async ()=>{ const {dk,dow}=logical(); state.templates[dow]=readRows(); delete state.dayPlans[dk]; await save("templates"); await save("dayPlans"); closeEditor(); backupSchedToSync(); };
+$("saveToday").onclick = async ()=>{ const {dk}=viewDay(); state.dayPlans[dk]=readRows(); await save("dayPlans"); closeEditor(); };
+$("saveWeekly").onclick = async ()=>{ const {dk,dow}=viewDay(); if(breakWeekday(dk, dow)) return saveBreakPlan(dk); state.templates[dow]=readRows(); delete state.dayPlans[dk]; await save("templates"); await save("dayPlans"); closeEditor(); backupSchedToSync(); };
 // Save for all weekdays (Mon–Fri), or the whole weekend if you're editing on a Saturday or Sunday
 $("saveGroup").onclick = async ()=>{
-  const {dk, dow} = logical(), rows = readRows();
+  const {dk, dow} = viewDay(), rows = readRows();
   const days = (dow===0 || dow===6) ? [6, 0] : [1, 2, 3, 4, 5];
   for(const d of days) state.templates[d] = rows.map(b=>({...b}));
   delete state.dayPlans[dk];
@@ -651,14 +1449,16 @@ $("saveAll").onclick = async ()=>{
   Object.keys(state.dayPlans).forEach(k=>{ if(k>=dk) delete state.dayPlans[k]; });   // drop today/future one-off plans so it applies everywhere
   await save("templates"); await save("dayPlans"); closeEditor(); backupSchedToSync();
 };
-$("resetDay").onclick = async ()=>{ const {dk,dow}=logical(); delete state.dayPlans[dk]; delete state.templates[dow]; await save("templates"); await save("dayPlans"); closeEditor(); };
+$("resetDay").onclick = async ()=>{ const {dk,dow}=viewDay(); if(breakWeekday(dk, dow)) return resetBreakPlan(dk); delete state.dayPlans[dk]; delete state.templates[dow]; await save("templates"); await save("dayPlans"); closeEditor(); };
 
 // ===== "Got home at" slider — any time of day (4:00am → 3:55am, the same 24 hours as your day) =====
 async function setArrival(v){
   v = Math.max(240, Math.min(1675, v));
-  const {dk} = logical();
+  const {dk} = logical(), was = state.arrival[dk] ?? homeBase();
   if(v===homeBase()) delete state.arrival[dk]; else state.arrival[dk]=v;
-  await save("arrival"); renderSchedule(); renderNow();
+  await save("arrival");
+  if(v!==was && fixPrepTimes(was)){ await save("tasks"); renderAll(); return; }   // test study follows when you get home
+  renderSchedule(); renderNow();
 }
 $("homeSlider").addEventListener("input", e=>setArrival(+e.target.value));
 $("homeWrap").addEventListener("wheel", e=>{
@@ -680,7 +1480,7 @@ const CLASS_COLORS = ["#60a5fa","#f59e0b","#34d399","#f472b6","#a78bfa","#22d3ee
 function classColor(name){
   if(!name || name==="Other") return "var(--muted)";
   const i = CLASSES.findIndex(c=>c.name===name);
-  if(i>=0) return CLASS_COLORS[i % CLASS_COLORS.length];
+  if(i>=0) return CLASSES[i].color || CLASS_COLORS[i % CLASS_COLORS.length];   // your own pick (Settings → Classes), else the next color in line
   let h = 0; for(const ch of name) h = (h*31 + ch.charCodeAt(0)) >>> 0;         // a test that isn't one of your classes
   return CLASS_COLORS[h % CLASS_COLORS.length];
 }
@@ -691,8 +1491,26 @@ function taskGroupOf(t){
   return "Other";
 }
 const CHEV = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
+// One line over Today's tasks: how much work is left and when you'd be done, what can wait, or that you're done.
+function renderPlanLine(){
+  const el = $("planLine"); if(!el) return;
+  if(!balanceOn()){ el.innerHTML = ""; el.hidden = true; return; }
+  const p = todayPlan(), n = p.wait.length, mv = n ? `<button class="sh-link pl-move">Move ${n===1 ? "it" : "them"}</button>` : "";
+  let cls = "", html = "";
+  if(p.done && !p.keep.length){ cls = "done"; html = `${ic("check")}<span><b>Done for today.</b> ${p.mins < p.bed ? `Free until bed at ${fmt(p.bed)}.` : "Go to sleep, it'll all be here tomorrow."}</span>`; }
+  else if(!p.keep.length && !n){ el.innerHTML = ""; el.hidden = true; return; }
+  else if(p.late){ cls = "late";
+    const must = p.must.map(x=>x.t.text);
+    html = `${ic("moon")}<span><b>Past your ${fmt(p.end)} goal</b> · bed at ${fmt(p.bed)}. ${must.length ? `Due tomorrow: ${esc(must.slice(0,2).join(", "))}${must.length>2?"…":""}. Finish what you need, then sleep.` : "Nothing here is due tomorrow, so it's a good time to stop."}${n ? ` ${n} can wait.` : ""}</span>${mv}`; }
+  else if(n){ cls = "over"; html = `${ic("cal")}<span><b>More than fits today.</b> ${p.keep.length ? `Kept the ${durTxt(p.used)} that's due soonest for today${p.finish ? (p.tight ? `, which already runs to about ${fmt(p.finish)}` : `, done by about ${fmt(p.finish)}`) : ""}. ` : ""}${n} can wait for a lighter day.</span>${mv}`; }
+  else if(p.tight){ cls = "over"; html = `${ic("clock")}<span><b>${durTxt(p.used)} due soon.</b> That runs to about ${fmt(p.finish)}, a bit past your ${fmt(p.end)} goal. Start with what's due tomorrow.</span>`; }
+  else { html = `${ic("clock")}<span><b>About ${durTxt(p.used)} of work left.</b>${p.finish ? ` Done by about ${fmt(p.finish)}.` : ""}</span>`; }
+  el.className = "plan-line " + cls; el.hidden = false; el.innerHTML = html;
+}
+$("planLine") && $("planLine").addEventListener("click", e=>{ if(e.target.closest(".pl-move")) moveWaiting(); });
 function renderTasks(){
   const {dk} = logical();
+  const plan = balanceOn() ? todayPlan() : null, waitTo = new Map((plan ? plan.wait : []).map(x=>[x.t.id, x.to]));
   const list = visibleTasks().sort((a,b)=>(a.done-b.done) || (a.from??9999)-(b.from??9999) || a.date.localeCompare(b.date));
   const byClass = state.taskGroup!=="time" && list.length > 1;
   let order = list;
@@ -715,15 +1533,16 @@ function renderTasks(){
     return h + row(t) + `
       <input type="checkbox" ${t.done?"checked":""}>
       <span class="tmain"><span class="t">${esc(t.text)}</span>
-        <span class="tmeta">${t.from!=null && t.date===dk ? `<span class="tag time">${fmt(t.from)}–${fmt(t.to)}</span>`:""}<span class="tag subj" style="--cc:${classColor(t.subject)}">${esc(t.subject)}</span>${!t.done && t.date<dk ? '<span class="tag carry">carried over</span>':''}</span>
-        ${t.desc ? `<span class="tdesc-row"><span class="tdesc">${esc(t.desc)}</span><button class="tmore" title="See the whole description">More</button></span>` : ""}</span>
-      ${t.prepFor && !t.done ? `<button class="clk lkd" title="Do it in Locked">${LOCKED_ICON}</button>` : ""}
-      ${t.done ? "" : `<button class="clk rev" title="Studied this? Get review reminders in 1, 3 and 7 days">${ICON_REVIEW}</button><button class="clk" title="${t.from!=null && t.date===dk ? "Change the time" : "Set a time"}">${ICON_CLOCK}</button>`}
+        <span class="tmeta">${t.from!=null && t.date===dk ? `<span class="tag time">${fmt(t.from)}–${fmt(t.to)}</span>`:""}<span class="tag subj" style="--cc:${classColor(t.subject)}">${esc(t.subject)}</span>${!t.done && t.starter ? `<button class="tag wait easy" title="This kept getting pushed, so today it's only a ${STARTER_LEN} min start: ${esc(stepOf(t))}. Click to start">short start</button>` : !t.done && (t.date<dk || (t.carriedFrom && t.carriedFrom<dk)) && !waitTo.has(t.id) ? '<span class="tag carry">carried over</span>':''}${waitTo.has(t.id) ? `<button class="tag wait" title="${dueOf(t) ? `Due ${esc(shortDay(dueOf(t)))}, and today is full` : "No due date, and today is full"}. Click to move it to ${esc(shortDay(waitTo.get(t.id)))}">can wait · ${esc(shortDay(waitTo.get(t.id)).split(",")[0])}</button>` : ""}</span>
+        ${t.desc ? `<span class="tdesc-row"><span class="tdesc">${esc(taskDesc(t))}</span><button class="tmore" title="See the whole description">More</button></span>` : ""}</span>
+      ${(t.prepFor || lockedForReview(t)) && !t.done ? `<button class="clk lkd" title="${String(t.recoUid||"").startsWith("f|") ? "Review the cards in Locked" : "Do it in Locked"}">${LOCKED_ICON}</button>` : ""}
+      ${!t.done && missFor(t) ? `<button class="clk ms-open" title="Redo them in Locked">${ic("redo")}</button>` : ""}
+      ${t.done ? "" : `${/^[rfm]\|/.test(t.recoUid||"") ? "" : `<button class="clk rev" title="Studied this? Spaced review brings it back tomorrow, then 2, 4, 7, 14 and 30 days apart">${ICON_REVIEW}</button>`}<button class="clk" title="${t.from!=null && t.date===dk ? "Change the time" : "Set a time"}">${ICON_CLOCK}</button>`}
       <button class="x" title="Delete">✕</button>
     </li>`; }).join("") : hint(`No tasks yet. Be specific ("Math 4.3 #1–20", not "math"). Add a time to put it on your schedule.`);
   const open = list.filter(t=>!t.done).length;
   $("taskCount").textContent = open ? `${open} left` : (list.length ? "✓" : "");
-  renderCalToday(); renderRecos();
+  renderPlanLine(); renderCalToday(); renderRecos();
 }
 $("taskList").addEventListener("click", async (e)=>{
   if(e.target.closest(".tg-mode")){ state.taskGroup = state.taskGroup==="time" ? "class" : "time"; await save("taskGroup"); renderTasks(); return; }
@@ -732,14 +1551,20 @@ $("taskList").addEventListener("click", async (e)=>{
   const li = e.target.closest("li[data-id]"); if(!li) return;
   const t = state.tasks.find(x=>x.id===li.dataset.id); if(!t) return;
   if(e.target.matches("input[type=checkbox]")){
-    t.done = e.target.checked; t.doneOn = t.done?logical().dk:null;
+    t.done = e.target.checked; t.doneOn = t.done?logical().dk:null; t.doneAt = t.done ? logical().mins : null;
+    if(t.done) noteTime(t); else dropTime(t);
     if(t.done && t.recoUid) await finishSuggestion(t.recoUid);
+    else if(t.done) offerReview(t);
     await syncTaskDone(t);                                         // ✓ it in Google Calendar too
   }
+  else if(e.target.closest(".ms-open")){ openLocked({miss:"review", cls:missFor(t), all:t.prepTech==="mistakes" ? 1 : ""}); return; }
   else if(e.target.closest(".tmore, .tdesc")){ openDescPop(e.target.closest(".tdesc-row"), t); return; }
+  else if(e.target.closest(".tag.easy")){ easyStart(t); return; }
+  else if(e.target.closest(".tag.wait")){ moveWaiting([t.id]); return; }
   else if(e.target.closest(".rev")){ await addReview(t.text, t.subject); return; }
-  else if(e.target.closest(".lkd")){ openLocked({test:t.prepFor, tech:t.prepTech, task:t.id}); return; }
-  else if(e.target.matches(".x")){ state.tasks = state.tasks.filter(x=>x!==t); }
+  else if(e.target.closest(".lkd")){ openLocked(t.prepFor ? {test:t.prepFor, tech:t.prepTech, task:t.id} : lockedForReview(t)); return; }
+  else if(e.target.matches(".x")){ state.tasks = state.tasks.filter(x=>x!==t);
+    if(/^[rfm]\|/.test(t.recoUid||"") && !t.done){ state.recoHidden[t.recoUid+"|"+logical().dk] = true; await save("recoHidden"); } }   // a deleted review stays off until tomorrow
   else if(e.target.closest(".clk, .tag.time")){ openTimePop(e.target.closest(".clk, .tag.time"), {kind:"task", id:t.id}); return; }
   else return;
   await save("tasks"); renderAll();
@@ -786,6 +1611,13 @@ function parseTask(raw){
   return {text, from, to};
 }
 // "More" on a task: its whole description in a small pop-up, where you can also edit it
+// a task that came from a Canvas assignment (a Suggestion or study session for it): that assignment
+function canvasFor(t){ const u = t && (t.recoUid || t.prepFor); if(!u || !/^k\|/.test(u)) return null; return (state.canvasItems||[]).find(x=>"k|"+x.id===u) || null; }
+function canvasExtra(cv){
+  if(!cv) return "";
+  return (cv.notes ? `<div class="tp-desc tp-canvas"><b>From Canvas</b><br>${esc(cv.notes.trim()).replace(/\n/g,"<br>")}</div>` : "")
+    + (/^https:\/\//.test(cv.url||"") ? `<a class="tp-link" href="${esc(cv.url)}" target="_blank" rel="noopener">Open in Canvas ↗</a>` : "");
+}
 function openDescPop(anchor, t){
   closeTaskPop(true);
   const pop = document.createElement("div"); pop.className = "task-pop desc-pop"; pop.id = "taskPop"; pop.setAttribute("role","dialog");
@@ -793,15 +1625,20 @@ function openDescPop(anchor, t){
   pop.innerHTML = `
     <div class="tp-tags">${t.subject && t.subject!=="Other" ? `<span class="tp-tag">${esc(t.subject)}</span>` : ""}${t.from!=null && t.date===dk ? `<span class="tp-tag soft">${fmt(t.from)}–${fmt(t.to)}</span>` : ""}</div>
     <div class="tp-title">${esc(t.text)}</div>
-    <div class="tp-desc">${esc(t.desc||"").replace(/\n/g,"<br>")}</div>
+    <div class="tp-desc">${esc(taskDesc(t)).replace(/\n/g,"<br>")}</div>${(hx=>hx ? `<details class="tp-ex"><summary>Show me an example</summary>${howExample(hx)}</details>` : "")(taskHow(t))}${canvasExtra(canvasFor(t))}
     <div class="tp-actions"><button class="ghost mini tp-editbtn">Edit</button>${t.prepFor && !t.done ? `<button class="ghost mini tp-locked">${LOCKED_ICON} Locked</button>` : ""}<button class="primary mini tp-close">Close</button></div>`;
   document.body.appendChild(pop);
   anchor.classList.add("tp-from"); pop._anchor = anchor;
   placeTaskPop(pop); requestAnimationFrame(()=>pop.classList.add("open"));
   pop.querySelector(".tp-close").onclick = ()=>closeTaskPop();
+  const ex = pop.querySelector(".tp-ex"); if(ex) ex.addEventListener("toggle", ()=>{ placeTaskPop(pop);
+    const box = ex.querySelector(".hx"); if(!ex.open || !box) return;
+    const over = pop.offsetTop + pop.offsetHeight - (innerHeight - 12); if(over <= 0) return;
+    box.style.maxHeight = Math.max(90, box.offsetHeight - over) + "px";
+    const still = pop.offsetTop + pop.offsetHeight - (innerHeight - 12); if(still > 0) pop.style.top = Math.max(12, pop.offsetTop - still) + "px"; });       // the example makes it taller, so keep it on screen
   const lk = pop.querySelector(".tp-locked"); if(lk) lk.onclick = ()=>{ closeTaskPop(true); openLocked({test:t.prepFor, tech:t.prepTech, task:t.id}); };
   pop.querySelector(".tp-editbtn").onclick = (ev)=>{
-    const d = pop.querySelector(".tp-desc"), ta = document.createElement("textarea"); ta.className = "tp-edit"; ta.rows = 4; ta.value = t.desc || "";
+    const d = pop.querySelector(".tp-desc"), ta = document.createElement("textarea"); ta.className = "tp-edit"; ta.rows = 4; ta.value = taskDesc(t);
     d.replaceWith(ta); ta.focus(); ev.target.remove();
     pop.querySelector(".tp-close").textContent = "Save";
     pop.querySelector(".tp-close").onclick = async ()=>{ t.desc = ta.value.trim(); await save("tasks"); closeTaskPop(); renderTasks(); };
@@ -810,7 +1647,7 @@ function openDescPop(anchor, t){
 }
 // Edit a task's description right in the list (Enter or click away saves, Esc cancels, empty removes it)
 function editTaskDesc(el, t){
-  const inp = document.createElement("input"); inp.className = "tdesc-edit"; inp.value = t.desc || "";
+  const inp = document.createElement("input"); inp.className = "tdesc-edit"; inp.value = taskDesc(t);
   el.replaceWith(inp); inp.focus(); inp.select();
   let done = false;
   const finish = async keep=>{ if(done) return; done = true; if(keep){ t.desc = inp.value.trim(); await save("tasks"); } renderTasks(); };
@@ -840,8 +1677,11 @@ function taskPreview(){
   if(!raw.trim()){ $("taskHint").textContent = ""; return; }
   const p = {...parseTask(raw)}; Object.assign(p, taskTimes(p));
   const subj = $("taskSubject").value==="Auto" ? detectSubject(p.text) : $("taskSubject").value;
-  $("taskHint").innerHTML = (p.from!=null ? `${ic("pin")} ${fmt(p.from)}–${fmt(p.to)} on today's schedule` : "→ goes into your next free block")
-    + (subj!=="Other" ? ` · ${subj}` : "");
+  const auto = p.from==null && autoSchedOn() && !taskTimeTouched ? autoPreview(p.text, subj) : null;
+  $("taskHint").innerHTML = (p.from!=null ? `${ic("pin")} ${fmt(p.from)}–${fmt(p.to)} on today's schedule`
+      : auto && auto.wait ? `→ today's full, so it can wait till ${esc(shortDay(auto.wait).split(",")[0])}`
+      : auto && auto.s!=null ? `→ about ${fmt(auto.s)}–${fmt(auto.e)} on today's schedule` : "→ goes into your next free block")
+    + (subj!=="Other" ? ` · ${esc(subj)}` : "") + (auto && auto.s!=null ? guessHint(p.text, subj) : "");
 }
 $("taskInput").addEventListener("input", taskPreview);
 $("taskSubject").addEventListener("change", taskPreview);
@@ -859,8 +1699,18 @@ $("taskForm").addEventListener("submit", async (e)=>{
   const raw = $("taskInput").value.trim(); if(!raw) return;
   const p = parseTask(raw), tm = taskTimes(p), desc = $("taskDesc").value.trim();
   const subject = $("taskSubject").value==="Auto" ? detectSubject(p.text) : $("taskSubject").value;
-  state.tasks.push({id:Math.random().toString(36).slice(2), text:p.text, subject, date:logical().dk, done:false, from:tm.from, to:tm.to, ...(desc ? {desc} : {})});
+  const t = {id:Math.random().toString(36).slice(2), text:p.text, subject, date:logical().dk, done:false, from:tm.from, to:tm.to, ...(desc ? {desc} : {})};
+  if(tm.from!=null) t.timeSet = true;                                 // a time you typed stays put
+  else if(taskTimeTouched) t.noAuto = true;                           // you cleared the time on purpose: no time
+  state.tasks.push(t);
   $("taskInput").value = ""; $("taskDesc").value = ""; $("taskTime").value = ""; $("taskEnd").value = ""; taskTimeTouched = false; $("taskHint").textContent = "";
+  if(t.from==null && autoSchedOn() && !t.noAuto){                     // no time: it gets the next open spot today
+    t.est = guessLen(t);
+    const plan = balanceOn() ? todayPlan() : null;
+    if(autoPlace(t, plan)) toast(`On today's schedule at ${fmt(t.from)}`, `${esc(t.text)} · ${fmt(t.from)}–${fmt(t.to)}. Drag it in Schedule to move it.`);
+    else if(plan && plan.waitIds.has(t.id)){ const w = plan.wait.find(x=>x.t.id===t.id); toast("Today's already full", `${esc(t.text)} can wait till ${esc(shortDay(w.to))}, so it didn't take a spot today.`); }
+    else toast("No open spot left today", `${esc(t.text)} is still in Today's tasks.`);
+  }
   await save("tasks"); renderAll();
 });
 function refreshSubjects(){ const cur=$("taskSubject").value || "Auto"; $("taskSubject").innerHTML = ["Auto", ...subjects()].map(s=>`<option ${s===cur?"selected":""}>${esc(s)}</option>`).join(""); }
@@ -951,12 +1801,14 @@ async function moveItem(key, dk, quiet){
   const len = it.endK ? daysBetween(from, it.endK) : 0;
   if(it.src==="local"){
     it.local.date = dk; if(len) it.local.end = addDays(dk, len); await save("dueItems");
-    if(it.local.eventId) queueMove({kind:"event", id:it.local.eventId, date:dk});
+    if(it.local.taskId && gtMode()) queueMove({kind:"task", id:it.local.taskId, list:it.local.list, date:dk});
+    else if(it.local.eventId) queueMove({kind:"event", id:it.local.eventId, date:dk});
   } else {
     state.calMoves[key] = dk; await save("calMoves");
     if(len && state.calEnds[key]){ state.calEnds[key] = addDays(dk, len); await save("calEnds"); }
     if(it.src==="cal" && it.calUid) queueMove({kind:"event", id:it.calUid, date:dk});
     if(it.src==="gt" && it.gt) queueMove({kind:"task", id:it.gt.id, list:it.gt.list, date:dk});
+    if(it.src==="canvas" && it.canvas.task && gtMode()) queueMove({kind:"task", id:it.canvas.task.id, list:it.canvas.task.list, date:dk});
   }
   calSel = dk; renderAll();
   if(!quiet){
@@ -975,13 +1827,15 @@ async function flushMovesOnce(){
   if(!state.tasksUrl || !(state.moveQueue||[]).length) return;
   for(const q of [...state.moveQueue]){
     let r;
-    try{ r = await gtasksCall(q.kind==="task" ? {action:"moveTask", id:q.id, list:q.list, date:q.date}
+    try{ r = await gtasksCall(q.kind==="edit" ? {action:"editTask", id:q.id, list:q.list, title:q.title}
+                            : q.kind==="task" ? {action:"moveTask", id:q.id, list:q.list, date:q.date}
                             : q.kind==="span" ? {action:"spanEvent", id:q.id, cal:todoCalendarId()||null, start:q.start, end:q.end}
                                               : {action:"moveEvent", id:q.id, cal:todoCalendarId()||null, date:q.date}); }
     catch(e){ return; }                                             // offline: try again next sync
     if(r && (r.ok || /not found/i.test(r.error||"") || Array.isArray(r.tasks))){
-      state.moveQueue = (state.moveQueue||[]).filter(x=>x!==q && !(x.id===q.id && x.kind===q.kind && x.date===q.date && x.end===q.end));
+      state.moveQueue = (state.moveQueue||[]).filter(x=>x!==q && !(x.id===q.id && x.kind===q.kind && x.date===q.date && x.end===q.end && x.title===q.title));
       await save("moveQueue");
+      if(q.kind==="task" && r.ok){ state.gtMovedAt = {...(state.gtMovedAt||{}), [q.id]: Date.now()}; await save("gtMovedAt"); }
       if(Array.isArray(r.tasks) && !oldScriptWarned){ oldScriptWarned = true;
         toast("Update your Google script", "To move things in Google Calendar too: Settings → Sync → Google sync → Copy script → paste it at script.google.com → Deploy → Manage deployments → ✎ → New version → Deploy. Until then, moves only show in Lock In."); }
     }
@@ -1019,7 +1873,7 @@ $("calGrid").addEventListener("drop", e=>{
 // a study session from a test plan (the day pills in Test prep) → any day in the calendar before the test
 let prepDrag = null;
 document.addEventListener("dragstart", e=>{
-  const pd = e.target.closest && e.target.closest(".pd[data-tid], .wk-task[data-tid]"); if(!pd) return;
+  const pd = e.target.closest && e.target.closest(".pd[data-tid], .wk-task[data-tid][draggable=\"true\"]"); if(!pd) return;
   prepDrag = pd.dataset.tid; pd.classList.add("dragging");
   e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", pd.title);
   $("calGrid").classList.add("drag-on");
@@ -1040,7 +1894,7 @@ async function moveStudy(id, dk, quiet){
   if(t.fixedTime){ let s = dayMin(hhmmToMin(t.fixedTime)), hit;
     while((hit = state.tasks.find(x=>x!==t && x.date===dk && x.from!=null && s < x.to && s+len > x.from))) s = hit.to;
     slot = {s, e:s+len}; }
-  else slot = findSlotOn(dk, len, taskClass(t));
+  else slot = (t.timeSet ? null : homeSlot(dk, len, t)) || findSlotOn(dk, len, taskClass(t));
   t.from = slot ? slot.s : null; t.to = slot ? slot.e : null;
   await save("tasks"); renderAll();
   if(!quiet) toast("Moved", `${esc(t.text)} → ${dayLabel(dk)}${t.from!=null ? " · "+fmt(t.from) : ""}`,
@@ -1065,6 +1919,7 @@ function renderUpcoming(anim){
     const k = `${y}-${pad(m+1)}-${pad(dnum)}`, its = byDay[k] || [];
     const cls = ["cal-cell", k===todayK?"today":"", k<todayK?"past":"", k===calSel?"sel":""].join(" ");
     const col = i % 7;                                       // 0 = Monday, 6 = Sunday
+    const tks = dayTasks(k, byDay), room = Math.max(0, 2 - its.length);
     const chips = its.slice(0,2).map(it=>{
       const last = !it._pos || it._pos==="end";
       let cls = "", label = esc(it.title);
@@ -1075,10 +1930,11 @@ function renderUpcoming(anim){
         const n = Math.min(daysBetween(k, it.endK) + 1, 7 - col);
         label = rowStart ? `<span class="cl" style="--n:${n}">${esc(it.title)}</span>` : "&nbsp;";
       }
-      return `<span class="cal-chip ${isTestTitle(it.title)?"test":""} ${cls}" draggable="true" data-key="${esc(it.key)}" data-day="${k}" title="${esc(it.title)} (drag to move${last ? ", drag the right edge to make it longer" : ""})">${label}${last ? `<i class="cal-rs" aria-hidden="true"></i>` : ""}</span>`;
+      return `<span class="cal-chip ${isTestTitle(it.title)?"test":""} ${cls}" draggable="true" data-key="${esc(it.key)}" data-day="${k}" title="${esc(it.title)} (drag to move${last ? ", drag the right edge to make it longer" : ""})">${label}${last ? delBtn("", it.title) + `<i class="cal-rs" aria-hidden="true"></i>` : ""}</span>`;
     }).join("")
-      + (its.length>2 ? `<span class="cal-more">+${its.length-2} more</span>` : "");
-    const study = state.tasks.some(t=>t.date===k && t.prepFor && !t.done);
+      + tks.slice(0, room).map(t=>`<span class="wk-task mo-task" data-tid="${esc(t.id)}" ${t.prepFor ? `draggable="true"` : ""} title="${esc(t.text)}${t.from!=null ? " · "+fmt(t.from) : ""}">${esc(t.text)}${delBtn("", t.text)}</span>`).join("")
+      + (its.length + tks.length > 2 ? `<span class="cal-more">+${its.length + tks.length - Math.min(2, its.length) - Math.min(room, tks.length)} more</span>` : "");
+    const study = tks.some(t=>t.prepFor);
     html += `<button class="${cls}${study?" study":""}" data-d="${k}"><span class="n">${dnum}</span>${chips}</button>`;
   }
   const g = $("calGrid"); g.innerHTML = html;
@@ -1086,10 +1942,11 @@ function renderUpcoming(anim){
   renderCalDay(byDay); renderPrep(); calStatusLine();
 }
 function calStatusLine(){
-  const bits = [];
-  if(!state.todoUrl && !state.tasksUrl){ $("calStatus").innerHTML = showHints ? `<a href="#" id="connectLink">Connect your To-do calendar</a> to fill this in.` : ""; const cl = $("connectLink"); if(cl) cl.onclick = (e)=>{ e.preventDefault(); openSettings("todoUrl"); }; return; }
-  if(state.todoUrl) bits.push(state.todoError ? "To-do calendar sync issue: "+state.todoError : state.todoAt ? `Synced ${new Date(state.todoAt).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}` : "Syncing…");
-  if(state.tasksUrl && state.gtasksError) bits.push("Google Tasks: using the last list it got");
+  const bits = [], pill = $("upPill"); if(pill) pill.textContent = gtMode() ? "Google Tasks" : "To-do";
+  if(!state.todoUrl && !state.tasksUrl){ $("calStatus").innerHTML = showHints ? `<a href="#" id="connectLink">Connect Google</a> to fill this in.` : ""; const cl = $("connectLink"); if(cl) cl.onclick = (e)=>{ e.preventDefault(); openSettings("tasksUrl"); }; return; }
+  if(gtMode()) bits.push(state.gtasksError ? "Google Tasks sync issue: "+state.gtasksError : state.gtasksAt ? `Google Tasks synced ${new Date(state.gtasksAt).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}` : "Syncing…");
+  else if(state.todoUrl) bits.push(state.todoError ? "To-do calendar sync issue: "+state.todoError : state.todoAt ? `Synced ${new Date(state.todoAt).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}` : "Syncing…");
+  if(state.tasksUrl && state.gtasksError && !gtMode()) bits.push("Google Tasks: using the last list it got");
   $("calStatus").textContent = bits.join(" · ");
 }
 // ===== Day / Week / Year views (like Google Calendar). Month is renderUpcoming above. =====
@@ -1109,8 +1966,12 @@ async function setCalMode(m, k){
 }
 document.getElementById("calModes").addEventListener("click", e=>{ const b = e.target.closest("button[data-mode]"); if(!b) return;
   const k = state.calMode==="month" && calSel ? calSel : (calFocus || calSel); setCalMode(b.dataset.mode, k); });
-// a study session or timed task on a day (the little lighter chips)
-const dayTasks = (k)=> state.tasks.filter(t=>t.date===k && (t.prepFor || t.from!=null)).sort((a,b)=>(a.from??9e9)-(b.from??9e9));
+// your tasks on a day (the little lighter chips): study sessions, timed tasks, and plain tasks with just a date.
+// Finished ones are left off so the calendar stays clean. A plain task with the same name as a calendar thing that day isn't drawn twice.
+function dayTasks(k, byDay){
+  const names = new Set(((byDay || calItemsByDay())[k] || []).map(it=>norm(it.title)));
+  return state.tasks.filter(t=>t.date===k && !t.done && (t.prepFor || t.from!=null || !names.has(norm(t.text)))).sort((a,b)=>(a.from??9e9)-(b.from??9e9));
+}
 const itTime = (it)=> it.date && !it.allDay ? it.date.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}).replace(/\s?([AP])M/i, (x,a)=>a.toLowerCase()) : "";
 function renderCalOther(anim){
   const mode = state.calMode, todayK = logical().dk, g = $("calGrid"), byDay = calItemsByDay();
@@ -1122,27 +1983,27 @@ function renderCalOther(anim){
     $("calMonth").textContent = a.getMonth()===b.getMonth() ? `${MONTHS[a.getMonth()].slice(0,3)} ${a.getDate()} – ${b.getDate()}` : `${MONTHS[a.getMonth()].slice(0,3)} ${a.getDate()} – ${MONTHS[b.getMonth()].slice(0,3)} ${b.getDate()}`;
     $("calYear").textContent = b.getFullYear();
     for(let i=0;i<7;i++){
-      const k = addDays(s, i), d = kDate(k), its = byDay[k] || [], tks = dayTasks(k);
+      const k = addDays(s, i), d = kDate(k), its = byDay[k] || [], tks = dayTasks(k, byDay);
       html += `<button class="cal-cell wk-col ${k===todayK?"today":""} ${k<todayK?"past":""} ${k===calSel?"sel":""}" data-d="${k}">
         <span class="wk-h"><span class="wk-dow">${DOW3[d.getDay()]}</span><span class="n wk-n" data-goday="${k}" title="Open this day">${d.getDate()}</span></span>
-        ${its.map(it=>`<span class="cal-chip ${isTestTitle(it.title)?"test":""}" draggable="true" data-key="${esc(it.key)}" data-day="${k}" title="${esc(it.title)} (drag to move)">${itTime(it) ? `<i>${itTime(it)}</i>` : ""}${esc(it.title)}</span>`).join("")}
-        ${tks.map(t=>`<span class="wk-task ${t.done?"done":""}" ${t.prepFor && !t.done ? `draggable="true" data-tid="${esc(t.id)}"` : ""} title="${esc(t.text)}${t.from!=null ? " · "+fmt(t.from) : ""}">${t.from!=null ? `<i>${fmt(t.from)}</i>` : ""}${esc(t.text)}</span>`).join("")}
+        ${its.map(it=>`<span class="cal-chip ${isTestTitle(it.title)?"test":""}" draggable="true" data-key="${esc(it.key)}" data-day="${k}" title="${esc(it.title)} (drag to move)">${itTime(it) ? `<i>${itTime(it)}</i>` : ""}${esc(it.title)}${delBtn("", it.title)}</span>`).join("")}
+        ${tks.map(t=>`<span class="wk-task ${t.done?"done":""}" data-tid="${esc(t.id)}" ${t.prepFor && !t.done ? `draggable="true"` : ""} title="${esc(t.text)}${t.from!=null ? " · "+fmt(t.from) : ""}">${t.from!=null ? `<i>${fmt(t.from)}</i>` : ""}${esc(t.text)}${delBtn("", t.text)}</span>`).join("")}
       </button>`;
     }
     g.className = "cal-grid cal-week";
   } else if(mode==="day"){
-    const k = calFocus, d = kDate(k), its = byDay[k] || [], tks = dayTasks(k);
+    const k = calFocus, d = kDate(k), its = byDay[k] || [], tks = dayTasks(k, byDay);
     $("calMonth").textContent = d.toLocaleDateString(undefined, {weekday:"short", month:"short", day:"numeric"}); $("calYear").textContent = d.getFullYear();
     const allDay = its.filter(it=>!itTime(it)), timed = its.filter(it=>itTime(it));
     const H0 = 6, H1 = 24, PX = 40;                                       // 6 am to midnight, 40px an hour
     const top = (min)=> Math.max(0, (min/60 - H0) * PX);
     let hours = ""; for(let h=H0; h<H1; h++) hours += `<div class="dv-hr" style="top:${(h-H0)*PX}px"><span>${h%12||12} ${h<12?"am":"pm"}</span></div>`;
     const ev = [
-      ...timed.map(it=>{ const m = it.date.getHours()*60 + it.date.getMinutes(); return {s:m, e:m+45, html:`<span class="cal-chip dv-ev ${isTestTitle(it.title)?"test":""}" draggable="true" data-key="${esc(it.key)}" data-day="${k}" style="top:${top(m)}px;height:${Math.max(22, .75*PX)}px" title="${esc(it.title)}"><i>${itTime(it)}</i> ${esc(it.title)}</span>`}; }),
-      ...tks.filter(t=>t.from!=null).map(t=>({s:t.from%1440, e:(t.from%1440)+(t.to-t.from), html:`<span class="wk-task dv-ev ${t.done?"done":""}" ${t.prepFor && !t.done ? `draggable="true" data-tid="${esc(t.id)}"` : ""} style="top:${top(t.from%1440)}px;height:${Math.max(22, (t.to-t.from)/60*PX)}px" title="${esc(t.text)}"><i>${fmt(t.from)}–${fmt(t.to)}</i> ${esc(t.text)}</span>`}))];
+      ...timed.map(it=>{ const m = it.date.getHours()*60 + it.date.getMinutes(); return {s:m, e:m+45, html:`<span class="cal-chip dv-ev ${isTestTitle(it.title)?"test":""}" draggable="true" data-key="${esc(it.key)}" data-day="${k}" style="top:${top(m)}px;height:${Math.max(22, .75*PX)}px" title="${esc(it.title)}"><i>${itTime(it)}</i> ${esc(it.title)}${delBtn("", it.title)}</span>`}; }),
+      ...tks.filter(t=>t.from!=null).map(t=>({s:t.from%1440, e:(t.from%1440)+(t.to-t.from), html:`<span class="wk-task dv-ev ${t.done?"done":""}" data-tid="${esc(t.id)}" ${t.prepFor && !t.done ? `draggable="true"` : ""} style="top:${top(t.from%1440)}px;height:${Math.max(22, (t.to-t.from)/60*PX)}px" title="${esc(t.text)}"><i>${fmt(t.from)}–${fmt(t.to)}</i> ${esc(t.text)}${delBtn("", t.text)}</span>`}))];
     const now = new Date(), nowM = now.getHours()*60 + now.getMinutes();
     html = `<button class="cal-cell dv ${k===todayK?"today":""}" data-d="${k}">
-      ${allDay.length || tks.some(t=>t.from==null) ? `<span class="dv-all">${allDay.map(it=>`<span class="cal-chip ${isTestTitle(it.title)?"test":""}" draggable="true" data-key="${esc(it.key)}" data-day="${k}" title="${esc(it.title)}">${esc(it.title)}</span>`).join("")}${tks.filter(t=>t.from==null).map(t=>`<span class="wk-task ${t.done?"done":""}" ${t.prepFor && !t.done ? `draggable="true" data-tid="${esc(t.id)}"` : ""}>${esc(t.text)}</span>`).join("")}</span>` : ""}
+      ${allDay.length || tks.some(t=>t.from==null) ? `<span class="dv-all">${allDay.map(it=>`<span class="cal-chip ${isTestTitle(it.title)?"test":""}" draggable="true" data-key="${esc(it.key)}" data-day="${k}" title="${esc(it.title)}">${esc(it.title)}${delBtn("", it.title)}</span>`).join("")}${tks.filter(t=>t.from==null).map(t=>`<span class="wk-task ${t.done?"done":""}" data-tid="${esc(t.id)}" ${t.prepFor && !t.done ? `draggable="true"` : ""}>${esc(t.text)}${delBtn("", t.text)}</span>`).join("")}</span>` : ""}
       <span class="dv-scroll"><span class="dv-body" style="height:${(H1-H0)*PX}px">${hours}${ev.map(x=>x.html).join("")}${k===todayK && nowM/60>=H0 ? `<span class="dv-now" style="top:${top(nowM)}px"></span>` : ""}</span></span>
       ${!its.length && !tks.length ? `<span class="dv-empty">Nothing on this day yet. Click to add something.</span>` : ""}
     </button>`;
@@ -1153,7 +2014,7 @@ function renderCalOther(anim){
     for(let m=0;m<12;m++){
       const first = new Date(y, m, 1), days = new Date(y, m+1, 0).getDate(), lead = (first.getDay()+6) % 7;
       let cells = ["M","T","W","T","F","S","S"].map(x=>`<span class="yr-dow">${x}</span>`).join("") + "<span></span>".repeat(lead);
-      for(let d=1; d<=days; d++){ const k = `${y}-${pad(m+1)}-${pad(d)}`, n = (byDay[k]||[]).length, test = (byDay[k]||[]).some(it=>isTestTitle(it.title)), st = state.tasks.some(t=>t.date===k && t.prepFor && !t.done);
+      for(let d=1; d<=days; d++){ const k = `${y}-${pad(m+1)}-${pad(d)}`, n = (byDay[k]||[]).length + dayTasks(k, byDay).length, test = (byDay[k]||[]).some(it=>isTestTitle(it.title)), st = state.tasks.some(t=>t.date===k && t.prepFor && !t.done);
         cells += `<span class="yr-d ${k===todayK?"today":""} ${n?"has":""} ${test?"test":""} ${st?"study":""}" data-yd="${k}" title="${n ? `${n} thing${n>1?"s":""}` : ""}">${d}</span>`; }
       html += `<div class="yr-m"><span class="yr-name" data-ym="${y}-${m}" title="Open ${MONTHS[m]}">${MONTHS[m]}</span><div class="yr-grid">${cells}</div></div>`;
     }
@@ -1176,11 +2037,14 @@ function renderCalDay(byDay){
   let html = "";
   if(calSel){
     const [yy,mm,dd] = calSel.split("-").map(Number), d = new Date(yy,mm-1,dd);
-    const its = (byDay || calItemsByDay())[calSel] || [];
+    byDay = byDay || calItemsByDay();
+    const its = byDay[calSel] || [], tks = dayTasks(calSel, byDay);
     const label = calSel===ymd(logical().date) ? "Today" : d.toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"});
     html += `<h3>${label}<button class="ghost addhere" data-d="${calSel}">+ Add on this day</button></h3><ul class="upcoming">`
-      + (its.length ? its.map(it=>`<li data-key="${esc(it.key)}" draggable="true" title="Drag onto a day to move it"><span>${esc(it.title)}${it.endK ? ` <span class="muted small">· ${shortDay(ymd(it.date))} – ${shortDay(it.endK)}</span>` : ""}${it.pending ? ` <span class="tag ${state.tasksUrl?"carry":""}" title="${state.tasksUrl?"Will be added to Google Calendar the next time Lock In can reach Google":"Only in Lock In — set up Google sync in Settings to send it to Google Calendar"}">${state.tasksUrl?"⟳ not synced yet":"only here"}</span>`:""}${it.date && !it.allDay ? ` <span class="muted">· ${it.date.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}</span>`:""}${it.list && it.list!=="My Tasks" ? ` <span class="list">· ${esc(it.list)}</span>`:""}</span><button class="chk" title="Done — hide it">✓</button></li>`).join("")
-                    : `<li class="muted small">Nothing due.</li>`) + `</ul>`;
+      + (its.length ? its.map(it=>`<li data-key="${esc(it.key)}" draggable="true" title="Drag onto a day to move it"><span>${esc(it.title)}${it.endK ? ` <span class="muted small">· ${shortDay(ymd(it.date))} – ${shortDay(it.endK)}</span>` : ""}${it.pending ? ` <span class="tag ${state.tasksUrl?"carry":""}" title="${state.tasksUrl?"Will be added to Google Calendar the next time Lock In can reach Google":"Only in Lock In — set up Google sync in Settings to send it to Google Calendar"}">${state.tasksUrl?"⟳ not synced yet":"only here"}</span>`:""}${it.date && !it.allDay ? ` <span class="muted">· ${it.date.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}</span>`:""}${it.list && it.list!=="My Tasks" ? ` <span class="list">· ${esc(it.list)}</span>`:""}</span>${delBtn("", it.title)}<button class="chk" title="Done — hide it">✓</button></li>`).join("")
+                    : "")
+      + tks.map(t=>`<li class="cd-task" data-tid="${esc(t.id)}"><span>${esc(t.text)} <span class="muted">· ${t.from!=null ? fmt(t.from) : t.prepFor ? "Study" : "Task"}</span></span>${delBtn("", t.text)}</li>`).join("")
+      + (its.length || tks.length ? "" : `<li class="muted small">Nothing due.</li>`) + `</ul>`;
   }
   if(undated.length) html += `<h3 style="margin-top:12px">No date</h3><ul class="upcoming">` + undated.slice(0,8).map(it=>`<li data-key="${esc(it.key)}"><span>${esc(it.title)}</span><button class="chk" title="Done — hide it">✓</button></li>`).join("") + `</ul>`;
   box.innerHTML = html;
@@ -1221,9 +2085,7 @@ $("calDay").addEventListener("click", async e=>{
   if(!e.target.matches(".chk")){ const li = e.target.closest("li[data-key]"); if(li) openTaskPop(li.dataset.key, li.firstElementChild || li); return; }
   const li = e.target.closest("li[data-key]"); const it = upcomingItems(true).find(x=>x.key===li.dataset.key); if(!it) return;
   li.style.transition = "opacity .3s"; li.style.opacity = .3;
-  if(it.src==="local"){ it.local.done = true; await save("dueItems"); }
-  else { state.todoDone[it.key] = true; await save("todoDone"); }
-  if(it.src==="gt"){ gtasksCall({action:"complete", list:it.gt.list, id:it.gt.id}).then(async r=>{ if(r.ok){ state.gtasks = state.gtasks.filter(x=>x!==it.gt); await save("gtasks"); } }).catch(()=>{}); }
+  await markItemDone(it, true);
   setTimeout(renderAll, 250);
 });
 
@@ -1256,23 +2118,39 @@ const TECH = {
   produce:{t:"Speak and write it", ev:"good", len:20, what:"Using the language yourself: saying and writing sentences from memory, not just recognizing words.", why:"Recognizing a word and producing it are different skills, and tests ask for both. Going from English into the language and making your own sentences builds the harder one (Swain's “output” idea).", how:"Look at English words or prompts and say or write them in the language. Make 5 sentences with this unit's grammar, out loud. Then check."},
   custom:{t:"Your own", ev:"", len:30, how:""},
 };
+// How to do a technique in THIS class (apply.js, shared with Locked): steps + an example for chem, history, math…
+// It loads once the page is idle, so this can be null for the first moment. e: {title, topics?, kind?}
+function howIn(tech, e){
+  if(typeof Apply==="undefined" || !tech || tech==="custom") return null;
+  const cls = detectSubject(e.title||""), tp = String(e.topics||"").trim();
+  return Apply.get({tech, cls:cls==="Other" ? "" : cls, name:`${e.title||""} ${tp}`, topic:tp.length <= 60 && !/^(units?|ch(apters?|\.)?|periods?|modules?)?\s*[\d\s,&–-]+$/i.test(tp) ? tp : "", kind:e.kind || kindFor({uid:e.uid, title:e.title||""}).kind});
+}
+const howText = (x)=> x.steps.map((s,i)=>`${i+1}. ${s}`).join("\n");
+const howExample = (x)=> !x || !x.ex ? "" : `<div class="hx"><div class="hx-h">What it looks like${x.ex.from && x.ex.from!==x.subjT ? ` (from ${esc(x.ex.from)})` : ""}: <span>${esc(x.ex.on)}</span></div>${x.ex.lines.map(([k,v])=>`<div class="hx-l"><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join("")}</div>`;
+// a study session's task: its class-specific how (older sessions only have the one-size-fits-all text)
+function taskHow(t){
+  if(!t || !t.prepFor || !t.prepTech) return null;
+  const plan = prepPlan(t.prepFor)||{};
+  return howIn(t.prepTech, {uid:t.prepFor, title:String(t.text||"").replace(/^[^:]*:\s*/,""), topics:plan.topics, kind:plan.kind});
+}
+function taskDesc(t){
+  const d = t.desc||"", T = t.prepFor && TECH[t.prepTech]; if(!T || !T.how || !d.includes(T.how)) return d;
+  const x = taskHow(t); return x ? d.replace(T.how, ()=>howText(x)) : d;
+}
 const TECH_ORDER = ["learn","recall","practice","test","flash","blurt","cornell","feynman","interleave","elab","selfexp","worked","dual","examples","evidence","outline","essay","rubric","produce","map","mistakes","review","custom"];
 // the kinds of techniques, so you can tell them apart: what each one is for
+const PEN_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>`;
 const WAND_ICON = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20L15 9"/><path d="M14 4v3M19 9h-3M17.5 5.5l-2 2"/><path d="M19 14v2M18 15h2M9 4v2M8 5h2"/></svg>`;
+const ASK_ICON = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M9.8 9.2a2.2 2.2 0 1 1 3 2c-.5.3-.8.6-.8 1.2"/><path d="M12 14.6h.01"/></svg>`;
+// "Build it with me": 3 questions → how many sessions, how long in total, and how much of it is learning new stuff
+const ASK_QS = [
+  {k:"size", t:"How big is the test?", opts:[["quiz","Quiz","short, one topic"],["unit","Unit test","a chapter or unit"],["big","Midterm or final","lots of units"]]},
+  {k:"comfort", t:"How well do you know the stuff right now?", opts:[["new","Barely","most of it is new"],["some","Some of it","I know parts"],["solid","Pretty well","just need practice"],["well","Really well","a quick review is enough"]]},
+  {k:"time", t:"How much time do you think you need?", sub:"In total, spread over the days before the test", opts:[["auto","You pick",""],["60","About 1 hr",""],["120","About 2 hr",""],["210","3 to 4 hr",""],["330","5+ hr",""]]},
+];
+const ASK_BASE = {quiz:60, unit:150, big:300}, ASK_MULT = {new:1.5, some:1.15, solid:.85, well:.55};
+const askTotal = (a)=> Math.max(30, Math.round((ASK_BASE[a.size]||150) * (ASK_MULT[a.comfort]||1) / 15) * 15);
 const BOOK_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 0 4 20.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 1 1.5 1.5z"/></svg>`;
-// Knowt (knowt.com): free flashcards, quizzes and learn mode. It has no way for other apps to add cards,
-// so we copy them as "term [tab] definition" lines and say where to paste them.
-const KNOWT_TECHS = ["flash","recall","cornell","produce","test","interleave"];
-const KNOWT_ICON = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M5 14v5.5h14V14"/></svg>`;
-async function sendToKnowt(uid){
-  const L = await new Promise(res=> hasChrome ? chrome.storage.local.get("locked", v=>res(v.locked||{})) : res({}));
-  const cards = (L.mats||[]).filter(m=>(m.test||"")===uid).flatMap(m=>m.items||[]).filter(i=>i.a && (i.type==="card" || i.type==="cloze"));
-  const clean = s=>String(s||"").replace(/[\t\r\n]+/g, " ").trim();
-  if(cards.length){ try{ await navigator.clipboard.writeText(cards.map(c=>clean(c.q)+"\t"+clean(c.a)).join("\n")); }catch(e){ return toast("Couldn't copy", "Try again."); } }
-  window.open("https://knowt.com", "_blank", "noopener");
-  if(cards.length) toast(`Copied ${cards.length} cards for Knowt`, "In Knowt: green + → Flashcards → Import manually → paste. Pick Tab between term and definition, and New line between cards.", null, null, 14000);
-  else toast("Knowt's open", "No cards for this test in Locked yet. Add your notes in Locked and it makes cards you can send here.");
-}
 const TECH_GROUPS = [
   ["learn", "Learn it", "New stuff you haven't learned yet", ["learn"]],
   ["remember", "Remember it", "Pull it out of your memory", ["map","recall","blurt","flash","cornell"]],
@@ -1289,7 +2167,7 @@ const techGroup = (k)=> TECH_GROUPS.find(g=>g[3].includes(k)) || TECH_GROUPS[TEC
 const techOptions = (sel)=> TECH_GROUPS.map(([,name,,keys])=>`<optgroup label="${esc(name)}">${keys.map(k=>`<option value="${k}" data-sub="${esc(TECH_SUB[k]||"")}" ${k===sel?"selected":""}>${esc(TECH[k].t)}</option>`).join("")}</optgroup>`).join("");
 // ----- types of classes (Biglan 1973 fields + Anderson & Krathwohl 2001 knowledge types): each one gets its own order of techniques, session lengths, and how early it starts -----
 // first = day 1, end = the last days (counted back from the test), mid = repeats in between
-const PREP_KINDS = {
+const PREP_KINDS_BASE = {
   math:{t:"Quantitative", s:"Quantitative", ex:"math, physics, stats, coding", days:6, first:"map", mid:["worked","practice","interleave"], end:["interleave","mistakes","test"], one:"practice", fill:"practice", lens:{map:20, practice:45, interleave:45, test:60},
     why:"Quantitative classes are about procedures: using steps and formulas to solve problems. These tests reward doing problems, not reading. Each problem type starts with worked examples, then practice, then mixed problem types (interleaving). In one classroom study, 7th graders who practiced mixed problems scored 72% on a surprise test a month later, vs 38% for practicing one type at a time (Rohrer et al., 2015). Sessions are longer, because problems take time."},
   science:{t:"Conceptual", s:"Conceptual", ex:"biology, chemistry, earth science", days:6, first:"map", mid:["feynman","dual","recall","selfexp"], end:["practice","mistakes","test"], one:"practice", fill:"recall", lens:{},
@@ -1304,12 +2182,36 @@ const PREP_KINDS = {
     why:"Mixed classes don't fit one type, so this is a balanced plan: map what you know, then active recall and spaced practice, ending with a practice test. Testing yourself and spreading study over days were the two strongest techniques in a big review of study research (Dunlosky et al., 2013)."},
 };
 const KIND_ORDER = ["math","science","memory","writing","language","general"];
+// A class can be more than one type (like a science class that's half problems, or history with essays).
+// A blend is saved as "math+science": its techniques take turns from each type, it starts as early as the earliest one,
+// and lookups like PREP_KINDS["math+science"] / PHASES["math+science"] build it the first time it's asked for.
+const kindParts = (k)=> String(k||"").split("+").filter(x=>PREP_KINDS_BASE[x]);
+const kindKey = (parts)=>{ const p = KIND_ORDER.filter(k=>parts.includes(k)); return p.length ? p.join("+") : "general"; };
+function weave(lists){                                   // take turns from each list, no repeats: [a,b] + [c,d] → a c b d
+  const out = [], n = Math.max(...lists.map(l=>l.length));
+  for(let i=0;i<n;i++) for(const l of lists) if(i < l.length && !out.includes(l[i])) out.push(l[i]);
+  return out;
+}
+const firstSentence = (t)=> (String(t).match(/^[^.]*\./)||[t])[0];
+const blendMemo = {};
+function blendKind(key){
+  const ks = kindParts(key).map(k=>PREP_KINDS_BASE[k]); if(ks.length < 2) return PREP_KINDS_BASE[ks.length ? kindParts(key)[0] : "general"];
+  const lens = {}; for(const K of ks) for(const [t,n] of Object.entries(K.lens||{})) lens[t] = Math.max(lens[t]||0, n);
+  const end = weave(ks.map(K=>K.end)).slice(0, Math.max(...ks.map(K=>K.end.length)));
+  return {t:ks.map(K=>K.t).join(" + "), s:ks.map(K=>K.t).join(" + "), ex:ks.map(K=>K.ex.split(",")[0]).join(", "), days:Math.max(...ks.map(K=>K.days)),
+    first:ks[0].first, mid:weave(ks.map(K=>K.mid)), end, one:ks[0].one, fill:ks[0].fill, lens,
+    why:`This class mixes ${ks.length} types, so the plan blends them: the techniques take turns from each one, and it starts as early as the earliest type would. `
+      + ks.map(K=>firstSentence(K.why)).join(" ")};
+}
+const PREP_KINDS = new Proxy(PREP_KINDS_BASE, {get(o, k){
+  if(typeof k!=="string" || !k.includes("+")) return o[k];
+  return blendMemo["k:"+k] || (blendMemo["k:"+k] = kindParts(k).length ? blendKind(k) : undefined); }});
 // guess the kind from the test's name first, then from its class (name + keywords from Settings)
 const KIND_RX = [
   ["writing", /essay|\bdbq\b|\bleq\b|timed writ|\bpaper\b/i],
   ["language", /spanish|french|german|chinese|mandarin|japanese|korean|latin\b|italian|arabic|hindi|portuguese|russian|\basl\b|language/i],
   ["memory", /vocab|terms\b|definitions/i],
-  ["math", /math|calc|algebra|geometr|trig|\bstat|physics|accounting|computer|coding|program|software|engineer|\bcs\b/i],
+  ["math", /math|calc|algebra|geometr|trig|\bstats?\b|statistic|physics|accounting|computer|coding|program|software|engineer|\bcs\b/i],
   ["science", /bio|chem|science|anatomy|physiol|earth|environment|astro|geolog|ecolog/i],
   ["memory", /hist|\bgov|civics|psych|sociol|geograph|econ|marketing|business|health|religion/i],
   ["writing", /english|\blit\b|literature|seminar|rhetoric|composition|poetry|novel|reading|writing/i],
@@ -1324,7 +2226,7 @@ function kindFor(e){
   k = c && guessKind(c.name+" "+(c.keys||"")); if(k) return {kind:k, from:"name"};
   return {kind:"general", from:"default"};
 }
-const lenFor = (tech, kind)=> ((PREP_KINDS[kind]||PREP_KINDS.general).lens||{})[tech] || (TECH[tech]||TECH.custom).len;
+const lenFor = (tech, kind)=>{ const m = ((PREP_KINDS[kind]||PREP_KINDS.general).lens||{})[tech] || (TECH[tech]||TECH.custom).len; return balanceOn() ? Math.min(MAX_SESSION, m) : m; };   // focused sessions, not marathons
 const EV_LABEL = {base:"Do this first", strong:"Strong evidence", good:"Good evidence", some:"Some evidence", low:"Weak alone"};
 const LENS = [15,20,25,30,40,45,60,75,90,120];
 const prepPlan = (uid)=> (state.prepPlans||{})[uid] || null;
@@ -1333,22 +2235,26 @@ function prepTests(){
   return schoolEvents().filter(e=>isTestTitle(e.title)).map(e=>{
     const day = new Date(e.start); day.setHours(0,0,0,0);
     return {...e, days:Math.round((day - today)/864e5), dk:ymd(day), name:cleanTitle(e.title)};
-  }).filter(e=>e.days>=0 && ((e.days>=1 && e.days<=45 && !state.prepOff[e.uid]) || state.tasks.some(t=>t.prepFor===e.uid)));
+  }).filter(e=>e.days>=0 && !goneTest(e.uid, e.title, e.dk) && ((e.days>=1 && e.days<=45 && !state.prepOff[e.uid]) || state.tasks.some(t=>t.prepFor===e.uid)));
 }
 // an open spot on any day: inside a Homework / Flex / Free block first, then a gap between blocks
 function findSlotOn(dk, len, subj){
   if(dk===logical().dk) return findSlot(len, subj);
+  return findSlotOnUntil(dk, len, subj, studyEnd(), !balanceOn()) || (balanceOn() ? findSlotOnUntil(dk, len, subj, lateEnd(), true) : null);
+}
+function findSlotOnUntil(dk, len, subj, end, useFree){
   const [y,m,d] = dk.split("-").map(Number), dow = new Date(y,m-1,d).getDay();
   const blocks = baseBlocks(dk, dow).map(b=>{ const s = dayMin(hhmmToMin(b.s)); let e = dayMin(hhmmToMin(b.e)); if(e<=s) e+=1440; return {s, e, subj:b.subj}; }).sort((a,b)=>a.s-b.s);
   const taken = state.tasks.filter(t=>t.date===dk && t.from!=null).map(t=>({s:t.from, e:t.to}));
-  const free = (s)=> !taken.some(t=>s < t.e && s+len > t.s);
-  for(const pref of [subj, "Homework","Flex","Free"].filter(Boolean)) for(const b of blocks){
-    if(b.subj!==pref) continue;
-    for(let s=b.s; s+len<=b.e; s+=15) if(free(s)) return {s, e:s+len};
+  const lo = homeFloor(dk) ?? 0;                                       // nothing before you get home
+  const free = (s)=> s >= lo && s+len <= end && !taken.some(t=>s < t.e && s+len > t.s);
+  for(const pref of [subj && (x=>x===subj), isWorkBlk, useFree && (x=>KIND(x)==="free")].filter(Boolean)) for(const b of blocks){     // free time only when nothing else fits
+    if(!pref(b.subj)) continue;
+    for(let s=Math.max(b.s, lo); s+len<=b.e; s+=15) if(free(s)) return {s, e:s+len};
   }
-  let cur = blocks.length ? blocks[0].s : 16*60;
+  let cur = Math.max(blocks.length ? blocks[0].s : 16*60, lo);
   for(const b of blocks){ if(b.s - cur >= len && free(cur)) return {s:cur, e:cur+len}; cur = Math.max(cur, b.e); }
-  if(23*60+30 - cur >= len && free(cur)) return {s:cur, e:cur+len};
+  if(end - cur >= len && free(cur)) return {s:cur, e:cur+len};
   return null;
 }
 // the days a plan uses: from the start day up to the day before the test
@@ -1380,7 +2286,7 @@ function learnDays(learn, n){ const L = learn==="auto" || learn==null ? (n>=6 ? 
 // n sessions, L of them for learning: learn it → make it stick → practice it, then the kind's last steps (like the practice test)
 // The 4 parts of a plan, made for each type of class: learn it → practice it → get better at it → test yourself.
 // practice = first ways to use it, better = techniques that fix weak spots and make it stick, final = the last session.
-const PHASES = {
+const PHASES_BASE = {
   math:{practice:["worked","practice"], better:["mistakes","interleave","practice"], final:"test"},
   science:{practice:["recall","practice"], better:["feynman","dual","mistakes","interleave"], final:"test"},
   memory:{practice:["flash","blurt"], better:["elab","flash","dual","mistakes"], final:"test"},
@@ -1388,6 +2294,12 @@ const PHASES = {
   language:{practice:["flash","produce"], better:["practice","mistakes","produce"], final:"test"},
   general:{practice:["recall","practice"], better:["feynman","mistakes","interleave","flash"], final:"test"},
 };
+const PHASES = new Proxy(PHASES_BASE, {get(o, k){
+  if(typeof k!=="string" || !k.includes("+")) return o[k];
+  if(blendMemo["p:"+k]) return blendMemo["p:"+k];
+  const ps = kindParts(k).map(x=>o[x]); if(!ps.length) return undefined;
+  const fin = ps.some(P=>P.final==="test") ? "test" : ps[0].final;
+  return (blendMemo["p:"+k] = {practice:weave(ps.map(P=>P.practice)), better:weave(ps.map(P=>P.better)).filter(t=>t!==fin), final:fin}); }});
 const PHASE_NAMES = [["learn","Learn it","Go through anything you haven't learned yet"], ["practice","Practice it","Start using it: questions, cards, problems"],
   ["understand","Get better","Fix weak spots and make it stick"], ["write","Test yourself","Like the real thing"]];
 // which part a technique belongs to, for this type of class
@@ -1415,10 +2327,11 @@ function defaultRows(e, opts){
   const days = planDays(opts.start, e.dk, opts.pattern), L = learnDays(opts.learn, days.length), seq = pathSeq(days.length, L, opts.kind), phs = pathPhases(days.length, L);
   return days.map((k,i)=>{ const tech = seq[i]; return {phase:phs[i], date:k, tech, len: opts.len==="auto" ? lenFor(tech, opts.kind) : +opts.len, time: opts.time || "", note:""}; });
 }
-const kindStart = (e, kind)=>{ const d = addDays(e.dk, -Math.min((PREP_KINDS[kind]||PREP_KINDS.general).days, Math.max(1, e.days))); return d < logical().dk ? logical().dk : d; };
+// starts a day earlier when your days have been overloaded lately, so the same work is spread thinner
+const kindStart = (e, kind)=>{ const d = addDays(e.dk, -Math.min((PREP_KINDS[kind]||PREP_KINDS.general).days + (balanceOn() && (state.balanceAdj||1) < 1 ? 1 : 0), Math.max(1, e.days))); return d < logical().dk ? logical().dk : d; };
 function rowsFromTasks(uid){
   return state.tasks.filter(t=>t.prepFor===uid).sort((a,b)=>a.date<b.date?-1:1).map(t=>({date:t.date, tech:(t.prepTech==="teach" ? "feynman" : t.prepTech) || "custom", len:t.from!=null ? t.to-t.from : 30,
-    time:t.fixedTime || "", note:t.prepNote || (t.prepTech ? "" : t.text), done:t.done, taskId:t.id, pinned:!!t.prepPinned, phase:t.prepPhase}));
+    time:t.fixedTime || (t.timeSet && t.from!=null ? minToHHMM(t.from % 1440) : ""), note:t.prepNote || (t.prepTech ? "" : t.text), done:t.done, taskId:t.id, pinned:!!t.prepPinned, phase:t.prepPhase}));
 }
 async function savePlan(e, rows, meta){
   const keep = state.tasks.filter(t=>t.prepFor===e.uid && t.done);
@@ -1431,9 +2344,9 @@ async function savePlan(e, rows, meta){
       let s = dayMin(hhmmToMin(r.time)), hit;
       while((hit = state.tasks.find(t=>t.date===r.date && t.from!=null && s < t.to && s+len > t.from))) s = hit.to;
       slot = {s, e:s+len};
-    } else slot = findSlotOn(r.date, len, taskClass({subject:detectSubject(e.title)}));
+    } else slot = homeSlot(r.date, len) || findSlotOn(r.date, len, taskClass({subject:detectSubject(e.title)}));
     const title = r.tech==="custom" ? (r.note || "Study") : tech.t;
-    const t = {id:Math.random().toString(36).slice(2), text:`${title}: ${e.name}`, desc:[r.tech!=="custom" && r.note, r.tech==="custom" ? "" : tech.how, meta.topics && "On it: "+meta.topics].filter(Boolean).join(" · "),
+    const t = {id:Math.random().toString(36).slice(2), text:`${title}: ${e.name}`, desc:[r.tech!=="custom" && r.note, r.tech==="custom" ? "" : (hx=>hx ? howText(hx) : tech.how)(howIn(r.tech, {uid:e.uid, title:e.title, topics:meta.topics, kind:meta.kind})), meta.topics && "On it: "+meta.topics].filter(Boolean).join("\n"),
       subject:detectSubject(e.title), date:r.date, done:false, from:slot ? slot.s : null, to:slot ? slot.e : null,
       recoUid:e.uid, prepFor:e.uid, prepTech:r.tech, prepNote:r.note||"", fixedTime:r.time||"", prepPinned:!!r.pinned, prepPhase:r.phase};
     state.tasks.push(t); made.push(t);
@@ -1453,6 +2366,87 @@ async function unplanPrep(uid){
   toast("Study plan removed", "", async ()=>{ state.tasks.push(...old); if(oldPlan) state.prepPlans[uid] = oldPlan; await save("tasks"); await save("prepPlans"); renderAll(); });
 }
 
+// Delete a test ("del": gone everywhere in Lock In, and its open study sessions go too) or clear it once
+// you've finished studying ("done": off the Tests list, Suggestions and the calendar). Undo puts it all back.
+async function removeTest(e, how){
+  const uid = e.uid, dk = e.dk || ymd(new Date(e.start)), today = logical().dk;
+  const before = {gone:state.testsGone||{}, tasks:state.tasks.slice(), off:state.prepOff[uid], reviews:(state.reviews||[]).slice()};
+  const calIt = how==="done" ? upcomingItems(true).find(x=>x.key===uid) : null;               // (look it up before it's marked gone)
+  const keep = {}; for(const [id,v] of Object.entries(before.gone)) if(!v.at || v.at >= addDays(today, -60)) keep[id] = v;   // forget very old ones
+  state.testsGone = {...keep, [uid]: {t:how, k:testNameKey(e.title || e.name, dk), at:dk}};
+  const skipped = state.tasks.filter(t=>!t.done && (t.prepFor===uid || t.recoUid===uid)).length;
+  state.tasks = state.tasks.filter(t=>t.done || !(t.prepFor===uid || t.recoUid===uid));     // its study sessions + countdown steps you didn't get to
+  if(how==="del"){
+    const it = upcomingItems(true).find(x=>x.key===uid);                                      // (that call already skips it; look in dueItems)
+    const loc = !it && uid.startsWith("l|") && (state.dueItems||[]).find(x=>"l|"+x.id===uid);
+    if(loc && !loc.synced){ loc.done = true; await save("dueItems"); }                       // never sent to Google, so don't send it now
+  }
+  // spaced review: a finished test comes back for quick reviews in 1 week, 2 weeks and a month so it's still there for the final
+  let kept = null;
+  if(how==="done" && state.srOn!==false) kept = await addReview(e.name || e.title, detectSubject(e.title || e.name), {test:uid, step:3, quiet:true});
+  if(how==="del") state.reviews = (state.reviews||[]).filter(r=>r.test!==uid);
+  await save("reviews"); await save("testsGone"); await save("tasks"); renderAll();
+  const calBack = calIt ? await calRemove(calIt) : null;                                     // done: off Google Calendar too
+  const name = esc(e.name || e.title);
+  toast(how==="done" ? `Test done: ${name}` : `Deleted ${name}`,
+    how==="done" ? `Nice. It's off your Tests list and your calendar (Google Calendar too)${skipped ? `, and the ${skipped} study session${skipped>1?"s":""} you didn't use are cleared` : ""}.${kept ? ` Quick reviews in 1 week, 2 weeks and a month keep it fresh for the final.` : ""}${missOn() && !simpleMode() ? ` <button class="ghost mini ms-log">Log what I missed</button>` : ""}` : "It won't come back in Tests, Suggestions or your calendar here.",
+    async ()=>{ state.testsGone = before.gone; state.tasks = before.tasks; state.reviews = before.reviews; await save("testsGone"); await save("tasks"); await save("reviews"); await calRestore(calBack); renderAll(); }, null, how==="done" ? 10000 : 0);
+  const ml = document.querySelector("#toast .ms-log"); if(ml) ml.onclick = ()=>{ $("toast").classList.remove("show"); const c = detectSubject(e.title || e.name); openLocked({miss:"log", from:e.name || e.title, cls:c==="Other" ? "" : c}); };
+}
+// Tests whose day already went by (last 7 days) that you never marked done. The Tests tab asks about them:
+// "Test done" (even if you never used the study sessions) or pick a new date if it got moved.
+function pastTests(){
+  const today = logical().dk;
+  return upcomingItems(true).filter(x=>x.date && isTestTitle(x.title)).map(x=>{ const dk = ymd(x.date);
+    return {uid:x.key, title:x.title, start:x.date, allDay:x.allDay, dk, days:daysBetween(today, dk), name:cleanTitle(x.title)}; })
+    .filter(e=>e.days<0 && e.days>=-7 && !state.prepOff[e.uid] && !goneTest(e.uid, e.title, e.dk));
+}
+const findTest = (uid)=> prepTests().find(x=>x.uid===uid) || pastTests().find(x=>x.uid===uid);
+// Move a test to another day (it got pushed back, or the date was wrong). Moves it on the calendar (and in Google
+// Calendar when it came from there), and any study session that would now be on or after the test day slides to the
+// days right before it. Undo puts everything back.
+async function moveTest(e, dk){
+  const today = logical().dk;
+  if(!dk || dk===e.dk) return;
+  if(dk < today) return toast("That day's already gone", "Pick today or a day after.");
+  const snap = JSON.parse(JSON.stringify(state.tasks)), from = e.dk;
+  await moveItem(e.uid, dk, true);
+  const late = state.tasks.filter(t=>t.prepFor===e.uid && !t.done && t.date >= dk).sort((a,b)=>a.date<b.date?-1:1);
+  const days = []; for(let k = addDays(dk, -1); k >= today && days.length < late.length; k = addDays(k, -1)) days.unshift(k);
+  let moved = 0;
+  if(late.length && !days.length) state.tasks = state.tasks.filter(t=>!late.includes(t));            // test is today: no days left to study on
+  else late.forEach((t, i)=>{
+    const k = days[i % days.length], len = t.from!=null ? t.to-t.from : 30;
+    t.date = k; t.from = t.to = null;
+    const slot = (t.timeSet ? null : homeSlot(k, len, t)) || findSlotOn(k, len, taskClass(t));
+    t.from = slot ? slot.s : null; t.to = slot ? slot.e : null; moved++;
+  });
+  await save("tasks"); renderAll();
+  toast("Test moved", `${esc(e.name || e.title)} → ${dayLabel(dk)}${moved ? ` · ${moved} study session${moved>1?"s":""} moved before it` : late.length ? " · its study sessions were cleared" : ""}`,
+    async ()=>{ state.tasks = snap; await save("tasks"); await moveItem(e.uid, from, true); });
+}
+// Study sessions for a test that isn't there any more (deleted or checked off in Google Calendar, or deleted here)
+// would keep showing up in your tasks and schedule. This clears the ones that aren't done yet.
+function cleanOrphanPrep(){
+  const open = state.tasks.filter(t=>!t.done && (t.prepFor || (t.recoUid && /^[cl]\|/.test(t.recoUid)))); if(!open.length) return false;
+  const have = new Set(upcomingItems(true).map(x=>x.key));
+  const calUids = new Set((state.todoCache||[]).map(e=>e.uid));
+  const gone = (uid)=>{
+    if(!uid || have.has(uid)) return false;
+    if((state.testsGone||{})[uid] && state.testsGone[uid].t==="del") return true;
+    if(uid.startsWith("l|")) return true;                                           // your own test: deleted or checked off
+    if(uid.startsWith("c|")){
+      if(!state.todoUrl || !state.todoCache) return false;                          // calendar not loaded: don't guess
+      const calUid = uid.split("|")[1];
+      return !calUids.has(calUid) || !!state.todoDone[uid] || (state.todoCache||[]).some(e=>e.uid===calUid && /^\s*✓/.test(e.title));
+    }
+    return false;
+  };
+  const drop = new Set(open.filter(t=>gone(t.prepFor || t.recoUid)).map(t=>t.id)); if(!drop.size) return false;
+  state.tasks = state.tasks.filter(t=>!drop.has(t.id));
+  return true;
+}
+
 // ----- one glass sheet for editing a test plan or a project -----
 function openSheet(html, cls){
   closeSheet(true);
@@ -1468,7 +2462,7 @@ function closeSheet(now){
   if(now) return ov.remove();
   ov.classList.remove("open"); setTimeout(()=>ov.remove(), 200);
 }
-document.addEventListener("keydown", ev=>{ if(ev.key==="Escape" && $("sheetOv") && !document.querySelector(".gp.open")){ ev.stopPropagation(); closeSheet(); } }, true);
+document.addEventListener("keydown", ev=>{ if(ev.key==="Escape" && $("sheetOv") && !document.querySelector(".gp.open") && !document.activeElement?.matches?.(".pl-name")){ ev.stopPropagation(); closeSheet(); } }, true);
 const optList = (pairs, sel)=> pairs.map(([v,l])=>`<option value="${esc(v)}" ${String(v)===String(sel)?"selected":""}>${esc(l)}</option>`).join("");
 const dayLabel = (k)=>{ const [y,m,d] = k.split("-").map(Number); return new Date(y,m-1,d).toLocaleDateString(undefined,{weekday:"short", month:"short", day:"numeric"}); };
 
@@ -1480,12 +2474,12 @@ function openPlanEditor(uid, fresh){
   const kindFrom = {plan:"", class:"Same as your last plan for this class", name:"Guessed from the name. Tap to change", default:"Pick one to shape the plan"}[kf.from];
   let rows = state.tasks.some(t=>t.prepFor===uid) ? rowsFromTasks(uid) : defaultRows(e, meta);
   const sh = openSheet(`
-    <div class="sh-head"><div><div class="sh-kick">Study plan</div><div class="sh-title">${esc(e.name)}</div>
-      <div class="sh-sub">${dayLabel(e.dk)} · ${e.days===1 ? "tomorrow" : `in ${e.days} days`}</div></div><button type="button" class="sh-x" title="Close">✕</button></div>
+    <div class="sh-head"><div class="sh-grow"><div class="sh-kick">Study plan</div><div class="sh-title pl-name-w"><input class="pl-name" value="${esc(e.name)}" aria-label="Test name" title="Click to rename" spellcheck="false" maxlength="120"><button type="button" class="pl-name-ed" title="Rename this test" aria-label="Rename this test">${PEN_ICON}</button></div>
+      <div class="sh-sub pl-when"><label class="pl-date date-btn" title="Change the test date">${ic("cal")}<span class="pl-dl">${dayLabel(e.dk)}</span><svg class="pl-dch" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg><input type="date" class="pl-testdate" value="${e.dk}" min="${logical().dk}" aria-label="Test date"></label><span class="pl-rel">· ${e.days===0 ? "today" : e.days===1 ? "tomorrow" : `in ${e.days} days`}</span></div></div><button type="button" class="sh-x" title="Close">✕</button></div>
     <label class="sh-field"><span>What's on it <i>(optional)</i></span><input class="pl-topics" placeholder="e.g. ch. 5–6, stoichiometry, limiting reactants" value="${esc(meta.topics)}"></label>
-    <div class="sh-field pl-kindf"><span>Type of class ${kindFrom ? `<i class="pl-kfrom">${kindFrom}</i>` : ""}</span>
-      <div class="pl-kinds" role="radiogroup">${KIND_ORDER.map(k=>`<button type="button" role="radio" class="pl-k" data-k="${k}"><b>${PREP_KINDS[k].t}</b><small>${PREP_KINDS[k].ex}</small></button>`).join("")}</div>
-      <div class="pl-why"><span>Why this plan</span><p></p><small>These types follow how researchers group subjects: quantitative vs qualitative fields (Biglan, 1973) and factual vs conceptual vs procedural knowledge (Anderson & Krathwohl, 2001).</small></div></div>
+    <div class="sh-field pl-kindf"><span>Type of class <i class="pl-kmulti">pick one, or a few if it's a mix</i> ${kindFrom ? `<i class="pl-kfrom">${kindFrom}</i>` : ""}</span>
+      <div class="pl-kinds" role="group">${KIND_ORDER.map(k=>`<button type="button" role="checkbox" class="pl-k" data-k="${k}"><b>${PREP_KINDS[k].t}</b><small>${PREP_KINDS[k].ex}</small></button>`).join("")}</div>
+      <details class="pl-why"><summary><span>Why this plan</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary><p></p><small>These types follow how researchers group subjects: quantitative vs qualitative fields (Biglan, 1973) and factual vs conceptual vs procedural knowledge (Anderson & Krathwohl, 2001).</small></details></div>
     <div class="sh-quick">
       <label class="sh-field"><span>Start</span><input type="date" class="pl-start" value="${meta.start}" max="${addDays(e.dk,-1)}"></label>
       <label class="sh-field"><span>Which days</span><select class="pl-pattern">${optList([["daily","Every day"],["other","Every other"],["weekdays","Weekdays"],["weekends","Weekends"]], meta.pattern)}</select></label>
@@ -1495,18 +2489,30 @@ function openPlanEditor(uid, fresh){
       <button type="button" class="ghost mini pl-build" title="Remake the sessions below from these settings">Remake sessions</button>
     </div>
     <div class="sh-rows-h"><span>Sessions <button type="button" class="sh-link pl-guide">What do these techniques mean?</button></span><span class="muted small pl-count"></span></div>
-    <button type="button" class="pl-auto" title="Keeps how many sessions you have, spreads them out before the test, and picks each technique for this type of class">${WAND_ICON}<span><b>Make my study schedule</b><small>Learn it → practice it → get better → test yourself, for this type of class</small></span></button>
+    <div class="pl-autos"><button type="button" class="pl-auto" title="Keeps how many sessions you have, spreads them out before the test, and picks each technique for this type of class">${WAND_ICON}<span><b>Make my study schedule</b><small>Learn it → practice it → get better → test yourself, for this type of class</small></span></button>
+      <button type="button" class="pl-auto pl-askbtn" title="Answer 3 quick questions and get a plan made for you">${ASK_ICON}<span><b>Build it with me</b><small>3 quick questions about the test, then a plan that fits</small></span></button></div>
+    <div class="pl-ask" hidden>
+      ${ASK_QS.map(q=>`<div class="pl-q" data-q="${q.k}"><div class="pl-qh"><b>${q.t}</b>${q.sub ? `<small>${q.sub}</small>` : ""}</div><div class="pl-qcs">${q.opts.map(([v,l,sm])=>`<button type="button" class="pl-qc" data-v="${v}"><b>${l}</b>${sm ? `<small>${sm}</small>` : ""}</button>`).join("")}</div></div>`).join("")}
+      <div class="pl-askfoot"><span class="muted small pl-asknote"></span><span style="flex:1"></span><button type="button" class="ghost mini pl-askx">Cancel</button><button type="button" class="primary mini pl-askgo">Make my plan</button></div>
+    </div>
     <div class="pl-guidebox" hidden>${TECH_GROUPS.map(([gk,gn,gs,keys])=>`<div class="tg-g"><span class="ttag tt-${gk}">${esc(gn)}</span>${gs ? `<small>${esc(gs)}</small>` : ""}</div>` + keys.filter(k=>k!=="custom").map(k=>`<div class="tg"><div class="tg-h"><b>${TECH[k].t}</b><span class="ev ev-${TECH[k].ev}">${EV_LABEL[TECH[k].ev]}</span></div>
-        <div class="tg-s"><span>What it is</span>${TECH[k].what}</div><div class="tg-s"><span>How to do it</span>${TECH[k].how}</div><div class="tg-s"><span>Why it helps</span>${TECH[k].why}</div></div>`).join("")).join("")}
+        <div class="tg-s"><span>What it is</span>${TECH[k].what}</div><div class="tg-s" data-how="${k}"><span>How to do it</span>${TECH[k].how}</div><div class="tg-s"><span>Why it helps</span>${TECH[k].why}</div></div>`).join("")).join("")}
       <div class="tg-src">Ratings follow a big review of study research (Dunlosky et al., 2013). Practice testing and spreading study out over days worked best. Rereading and highlighting worked least. The essay and language techniques come from writing research (Graham & Perin, 2007; Panadero et al., 2023) and language research (Bahrick et al., 1993; Swain).</div></div>
     <div class="pl-path" aria-live="polite"></div>
     <div class="pl-rows"></div>
     <button type="button" class="sh-add pl-add">+ Add a session</button>
-    <div class="sh-foot">${state.tasks.some(t=>t.prepFor===uid) ? `<button type="button" class="ghost mini sh-danger pl-remove">Remove plan</button>` : ""}<button type="button" class="ghost mini pl-knowtbtn" title="Copy this test's cards from Locked and open Knowt">${KNOWT_ICON} ${((state.lockedLog||{})[uid]||{}).cards ? `Send ${state.lockedLog[uid].cards} cards to Knowt` : "Open Knowt"}</button><span style="flex:1"></span>
+    <div class="sh-foot">${state.tasks.some(t=>t.prepFor===uid) ? `<button type="button" class="ghost mini sh-danger pl-remove">Remove plan</button>` : ""}${prepTests().some(x=>x.uid===uid) ? `<button type="button" class="ghost mini sh-danger pl-deltest">Delete test</button>` : ""}<span style="flex:1"></span>
       <button type="button" class="ghost mini sh-cancel">Cancel</button><button class="primary mini">Save plan</button></div>`, "plan-sheet");
+  // how to do each one in this class: the first step, and the rest + an example when you open it
+  const hx = (k)=> howIn(k, {uid, title:e.title, topics:meta.topics, kind:meta.kind});
+  const rowHow = (k)=>{ const x = hx(k); if(!x) return `<span>${esc(TECH[k].how)}</span>`;
+    return `<details class="pl-hx"><summary><span>${esc(x.steps[0])}</span> <u>Show me how</u></summary><ol start="2">${x.steps.slice(1).map(s=>`<li>${esc(s)}</li>`).join("")}</ol>${x.better && TECH[x.better.tech] ? `<p class="hx-better">${esc(TECH[x.better.tech].t)} might fit better. ${esc(x.better.why)}</p>` : ""}${howExample(x)}</details>`; };
+  const drawGuide = ()=>{ sh.querySelectorAll(".pl-guidebox [data-how]").forEach(el=>{ const x = hx(el.dataset.how); if(!x) return;
+    el.innerHTML = `<span>${x.subj==="general" ? "How to do it" : `How to do it in ${esc(x.subjT)}`}</span><ol>${x.steps.map(s=>`<li>${esc(s)}</li>`).join("")}</ol>${howExample(x)}`; }); };
   const drawKind = ()=>{
-    sh.querySelectorAll(".pl-k").forEach(b=>{ const on = b.dataset.k===meta.kind; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
-    sh.querySelector(".pl-why p").textContent = PREP_KINDS[meta.kind].why;
+    const parts = kindParts(meta.kind);
+    sh.querySelectorAll(".pl-k").forEach(b=>{ const on = parts.includes(b.dataset.k); b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
+    sh.querySelector(".pl-why p").textContent = PREP_KINDS[meta.kind].why; if(!sh.querySelector(".pl-guidebox").hidden) drawGuide();
   };
   drawKind();
   const draw = ()=>{
@@ -1525,7 +2531,7 @@ function openPlanEditor(uid, fresh){
           <button type="button" class="pl-x" title="Remove">✕</button>
           <input class="pl-n" placeholder="${r.tech==="custom" ? "What will you do? e.g. redo quiz 3" : "Note (optional), e.g. ch. 5 #1–20"}" value="${esc(r.note)}">
           <button type="button" class="pl-need ${r.tech==="learn"?"on":""}" aria-pressed="${r.tech==="learn"}" title="${r.tech==="learn" ? "Switch back to a study technique" : "Haven't learned this yet? Make it a Learn it first session"}">${BOOK_ICON}${r.tech==="learn" ? "Learning it" : "Need to learn"}</button>
-          ${r.tech!=="custom" && TECH[r.tech] ? `<div class="pl-how"><span class="ttag tt-${techGroup(r.tech)[0]}" title="${esc(techGroup(r.tech)[2])}">${esc(techGroup(r.tech)[1])}</span><span class="ev ev-${TECH[r.tech].ev}">${EV_LABEL[TECH[r.tech].ev]}</span><span>${esc(TECH[r.tech].how)}${KNOWT_TECHS.includes(r.tech) ? ` <a class="pl-knowt" href="https://knowt.com" target="_blank" rel="noopener" title="Knowt has flashcards, quizzes and learn mode for free">Do it in Knowt ↗</a>` : ""}</span></div>` : ""}
+          ${r.tech!=="custom" && TECH[r.tech] ? `<div class="pl-how"><span class="ttag tt-${techGroup(r.tech)[0]}" title="${esc(techGroup(r.tech)[2])}">${esc(techGroup(r.tech)[1])}</span><span class="ev ev-${TECH[r.tech].ev}">${EV_LABEL[TECH[r.tech].ev]}</span>${rowHow(r.tech)}</div>` : ""}
         </div>`)).join("") : `<div class="muted small pl-empty">No sessions. Add one, or remake them from the settings above.</div>`;
     const steps = []; for(const r of rows){ if(r.tech==="custom" || r.tech==="review") continue; const st = r.pinned || r.phase==null ? STAGE(r.tech, meta.kind) : r.phase, last = steps[steps.length-1]; if(last && last.st===st) last.n++; else steps.push({st, n:1}); }
     sh.querySelector(".pl-path").innerHTML = steps.length > 1 ? `<span class="pl-path-h">Your path</span>${steps.map(x=>`<span class="ttag tt-${STAGES[x.st][0]}">${STAGES[x.st][1]}${x.n>1 ? ` ×${x.n}` : ""}</span>`).join(`<i aria-hidden="true">›</i>`)}<small>Adding or removing a session rebalances this. Ones you picked yourself stay put.</small>` : "";
@@ -1606,7 +2612,32 @@ function openPlanEditor(uid, fresh){
     const ng = sh.querySelectorAll(".pl-rows .pl-row[data-i] .pl-grip")[to]; if(ng) ng.focus();
   });
   const readMeta = ()=>({topics:sh.querySelector(".pl-topics").value.trim(), start:sh.querySelector(".pl-start").value || meta.start,
-    pattern:sh.querySelector(".pl-pattern").value, learn:sh.querySelector(".pl-learn").value, len:sh.querySelector(".pl-len").value, time:sh.querySelector(".pl-time").value, kind:meta.kind});
+    pattern:sh.querySelector(".pl-pattern").value, learn:sh.querySelector(".pl-learn").value, len:sh.querySelector(".pl-len").value, time:sh.querySelector(".pl-time").value, kind:meta.kind, ask:meta.ask});
+  // ----- Build it with me: answers → a plan -----
+  let ans = {size:"unit", comfort:"some", time:"auto", ...((meta.ask)||{})};
+  const drawAsk = ()=>{
+    sh.querySelectorAll(".pl-q").forEach(q=>q.querySelectorAll(".pl-qc").forEach(b=>b.classList.toggle("on", ans[q.dataset.q]===b.dataset.v)));
+    const pick = sh.querySelector('.pl-q[data-q="time"] .pl-qc[data-v="auto"] b'); pick.textContent = `You pick (${fmtLen(askTotal(ans))})`;
+    const T = ans.time==="auto" ? askTotal(ans) : +ans.time, days = Math.max(1, daysBetween(logical().dk, e.dk));
+    sh.querySelector(".pl-asknote").textContent = `About ${fmtLen(T)} over ${Math.min(days, Math.max(1, Math.round(T/40)))} day${Math.min(days, Math.max(1, Math.round(T/40)))>1?"s":""}`;
+  };
+  const buildFromAnswers = ()=>{
+    meta = readMeta(); meta.ask = {...ans}; meta.pattern = "daily";
+    const today = logical().dk, T = ans.time==="auto" ? askTotal(ans) : +ans.time;
+    const room = Math.max(1, daysBetween(today, e.dk));                          // days you can study on, before the test
+    const n = Math.max(1, Math.min(room * 2, Math.round(T / 40)));               // ~40 min sessions, at most 2 a day
+    const nd = Math.min(room, n);
+    meta.start = addDays(e.dk, -nd) < today ? today : addDays(e.dk, -nd);
+    const L = {new: Math.ceil(n * .35), some: Math.round(n * .2), solid: n >= 5 ? 1 : 0, well: 0}[ans.comfort] || 0;
+    meta.learn = String(Math.min(3, L));
+    sh.querySelector(".pl-start").value = meta.start; sh.querySelector(".pl-pattern").value = "daily"; sh.querySelector(".pl-learn").value = meta.learn;
+    let days = planDays(meta.start, e.dk, "daily"); if(!days.length) days = [today];
+    const fresh = Array.from({length:n}, (_,j)=>({date:days[Math.min(days.length-1, Math.floor(j * days.length / n))], tech:"recall", len:40, time:meta.time || "", note:""}));
+    rows = rows.filter(r=>r.done).concat(fresh);
+    calibrate(); scaleTo(T); flashPath();
+    sh.querySelector(".pl-ask").hidden = true; sh.querySelector(".pl-askbtn").classList.remove("on");
+    toast("Your plan's ready", `${n} session${n>1?"s":""}, about ${fmtLen(T)} in total${L ? `, starting with ${Math.min(3,L)} day${Math.min(3,L)>1?"s":""} of learning it` : ""}. Change anything below.`);
+  };
   // make every open session longer or shorter, keeping their sizes in proportion, so the total lands as close to `target` as it can
   const scaleTo = (target)=>{
     const open = rows.filter(r=>!r.done), done = rows.filter(r=>r.done).reduce((a,r)=>a+(+r.len||0),0);
@@ -1646,11 +2677,15 @@ function openPlanEditor(uid, fresh){
     if(ev.target.closest(".sh-x, .sh-cancel")) return closeSheet();
     const kb = ev.target.closest(".pl-k");
     if(kb){                                            // a new kind of test: new start day, new sessions (finished ones stay)
-      meta = readMeta(); meta.kind = kb.dataset.k; meta.start = kindStart(e, meta.kind); sh.querySelector(".pl-start").value = meta.start;
+      // tap to add or remove a type. Mixed is its own thing (picking it clears the rest, picking another clears it). Up to 3.
+      meta = readMeta(); const k = kb.dataset.k, cur = kindParts(meta.kind).filter(x=>x!=="general");
+      let next = k==="general" ? ["general"] : cur.includes(k) ? cur.filter(x=>x!==k) : [...cur, k];
+      if(next.length > 3) next = next.slice(-3);
+      meta.kind = kindKey(next); meta.start = kindStart(e, meta.kind); sh.querySelector(".pl-start").value = meta.start;
       const kf = sh.querySelector(".pl-kfrom"); if(kf) kf.remove();
       rows = rows.filter(r=>r.done).concat(defaultRows(e, meta).filter(r=>!rows.some(d=>d.done && d.date===r.date)));
       sh.querySelector(".pl-build").classList.remove("nudge"); drawKind(); draw(); return; }
-    if(ev.target.closest(".pl-guide")){ const g = sh.querySelector(".pl-guidebox"); g.hidden = !g.hidden; ev.target.textContent = g.hidden ? "What do these techniques mean?" : "Hide the guide"; return; }
+    if(ev.target.closest(".pl-guide")){ const g = sh.querySelector(".pl-guidebox"); g.hidden = !g.hidden; if(!g.hidden) drawGuide(); ev.target.textContent = g.hidden ? "What do these techniques mean?" : "Hide the guide"; return; }
     if(ev.target.closest(".pl-build")){ meta = readMeta(); rows = rows.filter(r=>r.done).concat(defaultRows(e, meta).filter(r=>!rows.some(d=>d.done && d.date===r.date))); ev.target.classList.remove("nudge"); draw(); }
     if(ev.target.closest(".pl-add")){ meta = readMeta(); const d = nextDay(), t0 = PREP_KINDS[meta.kind].mid[0];
       const nr = {date:d, tech:t0, len: meta.len==="auto" ? lenFor(t0, meta.kind) : +meta.len, time:meta.time, note:""};
@@ -1659,6 +2694,11 @@ function openPlanEditor(uid, fresh){
     const tb = ev.target.closest(".pl-tot-btn");
     if(tb){ const sel = sh.querySelector(".pl-total-sel"), o = [...sel.options].map(x=>+x.value), cur = o.indexOf(+sel.value), nx = o[cur + +tb.dataset.d];
       if(nx!=null) scaleTo(nx); return; }
+    if(ev.target.closest(".pl-askbtn")){ const box = sh.querySelector(".pl-ask"); box.hidden = !box.hidden; ev.target.closest(".pl-askbtn").classList.toggle("on", !box.hidden); drawAsk();
+      if(!box.hidden) box.scrollIntoView({block:"nearest", behavior:"smooth"}); return; }
+    const qc = ev.target.closest(".pl-qc"); if(qc){ ans[qc.closest(".pl-q").dataset.q] = qc.dataset.v; drawAsk(); return; }
+    if(ev.target.closest(".pl-askx")){ sh.querySelector(".pl-ask").hidden = true; sh.querySelector(".pl-askbtn").classList.remove("on"); return; }
+    if(ev.target.closest(".pl-askgo")){ buildFromAnswers(); return; }
     if(ev.target.closest(".pl-auto")){ meta = readMeta(); autoPlan(); draw(); flashPath();
       toast("Study schedule made", `${rows.filter(r=>!r.done).length} sessions for a ${esc(PREP_KINDS[meta.kind].t.toLowerCase())} class: learn it, practice it, get better, then test yourself.`); return; }
     if(ev.target.closest(".pl-need")){ const r = rows[+ev.target.closest(".pl-row").dataset.i];
@@ -1666,9 +2706,58 @@ function openPlanEditor(uid, fresh){
       if(meta.len==="auto") r.len = lenFor(r.tech, meta.kind); draw(); return; }
     if(ev.target.closest(".pl-x")){ rows.splice(+ev.target.closest(".pl-row").dataset.i, 1); calibrate(); draw(); flashPath(); }
     if(ev.target.closest(".pl-remove")){ closeSheet(); unplanPrep(e.uid); }
-    if(ev.target.closest(".pl-knowtbtn")) sendToKnowt(e.uid);
+    if(ev.target.closest(".pl-deltest")){ closeSheet(); removeTest(e, "del"); }
   });
-  sh.addEventListener("submit", async ev=>{ ev.preventDefault(); meta = readMeta(); closeSheet(); await savePlan(e, rows, meta); });
+  // change the test date right here: the test moves on your calendar, and sessions that would land on or after it slide back
+  sh.querySelector(".pl-testdate").addEventListener("change", async ev=>{
+    const dk = ev.target.value, today = logical().dk;
+    if(!dk || dk===e.dk) return;
+    if(dk < today){ ev.target.value = e.dk; return toast("That day's already gone", "Pick today or a day after."); }
+    await moveTest(e, dk);
+    e.dk = dk; e.days = daysBetween(today, dk);
+    sh.querySelector(".pl-dl").textContent = dayLabel(dk);
+    sh.querySelector(".pl-rel").textContent = "· " + (e.days===0 ? "today" : e.days===1 ? "tomorrow" : `in ${e.days} days`);
+    const st = sh.querySelector(".pl-start"); st.max = addDays(dk, -1); if(st.value >= dk) st.value = kindStart(e, meta.kind);
+    const late = rows.filter(r=>!r.done && r.date >= dk), days = [];
+    for(let k = addDays(dk, -1); k >= today && days.length < late.length; k = addDays(k, -1)) days.unshift(k);
+    if(late.length && !days.length) rows = rows.filter(r=>!late.includes(r)); else late.forEach((r, i)=>{ r.date = days[i % days.length]; });
+    draw();
+  });
+  // rename the test: type in the title, Enter or click away saves it, Esc puts it back
+  const nameIn = sh.querySelector(".pl-name");
+  const fitName = ()=>{ const cs = getComputedStyle(nameIn), cx = (fitName.c ||= document.createElement("canvas").getContext("2d")); cx.font = cs.font;
+    nameIn.style.width = Math.min(Math.ceil(cx.measureText(nameIn.value || " ").width) + 16, nameIn.parentNode.parentNode.clientWidth - 34) + "px"; };
+  requestAnimationFrame(fitName); nameIn.addEventListener("input", fitName);
+  sh.querySelector(".pl-name-ed").addEventListener("click", ()=>{ nameIn.focus(); nameIn.select(); });
+  const commitName = async ()=>{
+    await renameTest(e, nameIn.value);
+    nameIn.value = e.name; fitName();
+  };
+  nameIn.addEventListener("keydown", ev=>{
+    if(ev.key==="Enter"){ ev.preventDefault(); nameIn.blur(); }
+    else if(ev.key==="Escape"){ ev.preventDefault(); ev.stopPropagation(); nameIn.value = e.name; fitName(); nameIn.blur(); }
+  });
+  nameIn.addEventListener("blur", commitName);
+  sh.addEventListener("submit", async ev=>{ ev.preventDefault(); if(document.activeElement===nameIn) await renameTest(e, nameIn.value); meta = readMeta(); closeSheet(); await savePlan(e, rows, meta); });
+}
+// Rename a test everywhere in Lock In (calendar, Tests, Suggestions, its study sessions, Locked).
+// The new name is kept on top of the calendar's copy, so a sync doesn't undo it. Google Calendar itself keeps the old name.
+async function renameTest(e, raw){
+  let name = String(raw||"").replace(/\s+/g," ").trim();
+  if(!name || name===e.name) return false;
+  if(!isTestTitle(name)) name += " test";                   // so it stays a test (Tests list, study plan, countdown)
+  const old = e.name, oldNames = {...(state.calTitles||{})}, oldText = new Map();
+  state.calTitles = {...oldNames, [e.uid]: name};
+  const swap = (txt, a, b)=> txt.endsWith(": "+a) ? txt.slice(0, -a.length) + b : txt===a ? b : txt;
+  for(const t of state.tasks) if(t.prepFor===e.uid || t.recoUid===e.uid){ const nt = swap(t.text, old, name); if(nt!==t.text){ oldText.set(t.id, t.text); t.text = nt; } }
+  e.name = name; e.title = name;
+  await save("calTitles"); if(oldText.size) await save("tasks"); renderAll();
+  toast("Test renamed", `Now “${esc(name)}” everywhere in Lock In.`, async ()=>{
+    state.calTitles = oldNames; for(const t of state.tasks) if(oldText.has(t.id)) t.text = oldText.get(t.id);
+    e.name = old; e.title = old; const inp = document.querySelector("#sheetOv .pl-name"); if(inp){ inp.value = old; inp.dispatchEvent(new Event("input")); }
+    await save("calTitles"); await save("tasks"); renderAll();
+  });
+  return true;
 }
 // "+ Add a test": a test that isn't on your calendar yet, then straight into its plan
 function openNewTest(){
@@ -1703,7 +2792,7 @@ function openProjectEditor(id){
       <div class="sh-sub">Each step gets its own deadline, and shows up in Suggestions when it's time.</div></div><button type="button" class="sh-x" title="Close">✕</button></div>
     <div class="sh-quick pj-top">
       <label class="sh-field grow2"><span>Name</span><input class="pj-name" placeholder="e.g. Science fair project" value="${esc(p.name)}" required></label>
-      <label class="sh-field"><span>Due</span><input type="date" class="pj-due" value="${p.due}" min="${addDays(logical().dk,1)}"></label>
+      <label class="sh-field"><span>Due</span><input type="date" class="pj-due" value="${p.due}" min="${p0 ? (p.due < logical().dk ? p.due : logical().dk) : addDays(logical().dk,1)}"></label>
       <label class="sh-field"><span>Kind</span><select class="pj-type">${optList(projTypes(), p.type)}</select></label>
     </div>
     <div class="pj-own" ${p.type==="other" ? "" : "hidden"}>
@@ -1815,6 +2904,34 @@ function openProjectEditor(id){
     toast(p0 ? "Project saved" : `Added “${p.name}”`, `Due ${dayLabel(p.due)} · ${p.steps.length} steps${p.weekly ? ` · ${p.weekly}× a week, ${fmtLen(p.weeklyLen)}` : ""}`);
   });
 }
+// Project done: every step ticked, off the Projects list, and its work sessions you didn't get to are cleared.
+async function projectDone(p){
+  const snapP = JSON.parse(JSON.stringify(p)), snapT = JSON.parse(JSON.stringify(state.tasks)), today = logical().dk;
+  p.doneAt = today; p.steps.forEach(s=>{ s.done = true; (s.subs||[]).forEach(x=>{ x.done = true; }); });
+  state.tasks = state.tasks.filter(t=>t.done || !(t.projFor===p.id || String(t.recoUid||"").startsWith("p|"+p.id+"|")));
+  await save("projects"); await save("tasks"); renderAll();
+  const calIt = p.due && upcomingItems(true).find(x=>x.date && ymd(x.date)===p.due && norm(x.title)===norm(p.name));
+  if(calIt && calIt.src!=="local"){ state.todoDone[calIt.key] = true; await save("todoDone"); }
+  if(calIt && calIt.src==="local"){ calIt.local.done = true; await save("dueItems"); }
+  const calBack = calIt ? await calRemove(calIt) : null;                                     // on your To-do calendar too? off it goes
+  toast(`Project done: ${esc(p.name)}`, "Nice. It's off your Projects list.", async ()=>{
+    state.projects = state.projects.map(x=>x.id===p.id ? snapP : x); state.tasks = snapT;
+    if(calIt){ if(calIt.src==="local"){ calIt.local.done = false; await save("dueItems"); } else { delete state.todoDone[calIt.key]; await save("todoDone"); } }
+    await save("projects"); await save("tasks"); await calRestore(calBack); renderAll(); });
+}
+// New due date: steps that were after it move to the new date, and work sessions get re-planned.
+async function moveProject(p, dk){
+  const today = logical().dk;
+  if(!dk || dk===p.due) return;
+  if(dk < today) return toast("That day's already gone", "Pick today or a day after.");
+  const snapP = JSON.parse(JSON.stringify(p)), snapT = JSON.parse(JSON.stringify(state.tasks));
+  p.due = dk; let n = 0;
+  for(const st of p.steps) if(!st.done && st.date > dk){ st.date = dk; n++; }
+  if(p.weekly) planProjSessions(p);
+  await save("projects"); await save("tasks"); renderAll();
+  toast("Due date changed", `${esc(p.name)} → ${dayLabel(dk)}${n ? ` · ${n} step${n>1?"s":""} moved up to it` : ""}`, async ()=>{
+    state.projects = state.projects.map(x=>x.id===p.id ? snapP : x); state.tasks = snapT; await save("projects"); await save("tasks"); renderAll(); });
+}
 // work sessions: a few each week for the next 2 weeks (it keeps topping them up as the weeks go by)
 function clearProjSessions(pid){ state.tasks = state.tasks.filter(t=>!(t.projFor===pid && !t.done && t.date >= logical().dk)); }
 function planProjSessions(p){
@@ -1831,7 +2948,7 @@ function planProjSessions(p){
 function topUpProjSessions(){                                   // once a day, keep two weeks of work sessions ahead
   let changed = false;
   for(const p of state.projects||[]){
-    if(!p.weekly || p.due <= logical().dk) continue;
+    if(!p.weekly || p.doneAt || p.due <= logical().dk) continue;
     const ahead = state.tasks.filter(t=>t.projFor===p.id && t.date > addDays(logical().dk, 7)).length;
     if(!ahead){ planProjSessions(p); changed = true; }
   }
@@ -1842,29 +2959,39 @@ const clubStepOpen = new Set();
 const clubView = (id)=>{ const v = (state.clubOpen||{})[id]; return v===true ? 2 : v===false ? 1 : v==null ? 1 : +v; };   // 0 name only, 1 a few, 2 all                 // which club steps have their checklist open (Clubs tab)
 function renderPrep(){
   const box = $("prepBox"); if(!box) return;
-  const po = LockInLayout.fix(state.layout).partsOff, showT = !po.includes("cal.tests"), showP = !po.includes("cal.proj");   // Settings → Layout → Coming up
+  const po = LockInLayout.shown(state.layout).partsOff, showT = !po.includes("cal.tests");   // Settings → Layout → Coming up
+  const projs = (state.projects||[]).filter(p=>!p.club && !p.doneAt && (p.steps.some(s=>!s.done) || p.due >= logical().dk));
+  const showP = !po.includes("cal.proj") && (projs.length > 0 || !simpleMode());      // Default mode: only while you have a project going, so its deadline never goes missing
   const clubs = (state.projects||[]).filter(p=>p.club), showC = !po.includes("cal.clubs") && clubs.length > 0;
   try{ syncLockedTests(prepTests()); }catch(e){}                  // so Locked knows your tests and plans
   if(!showT && !showP && !showC){ box.innerHTML = ""; return; }
   const on = {tests:showT, proj:showP, clubs:showC}, tab = on[state.prepTab] ? state.prepTab : ["tests","proj","clubs"].find(k=>on[k]);
-  const tests = prepTests(), projs = (state.projects||[]).filter(p=>!p.club && (p.steps.some(s=>!s.done) || p.due >= logical().dk));
+  const tests = prepTests(), past = pastTests();
+  // a calendar icon that opens the date picker (the see-through input sits on top of it), and the ✓ done button
+  const dateBtn = (cls, val, title)=> `<label class="icon-btn date-btn ${cls}" title="${title}">${ic("cal")}<input type="date" value="${val}" min="${logical().dk}" aria-label="${title}"></label>`;
+  const doneBtn = (cls, title)=> `<button type="button" class="icon-btn ${cls}" title="${title}" aria-label="${title}">${ic("check")}</button>`;
+  const askRow = (yes, cls, val)=> `<div class="prep-ask"><button type="button" class="prep-fin ${cls}-fin">${ic("check")}<span>${yes}</span></button><label class="prep-fin alt date-btn ${cls}-dt">${ic("cal")}<span>New date</span><input type="date" value="${val}" min="${logical().dk}" aria-label="Pick a new date"></label></div>`;
   const dueLine = (p)=>{ const days = daysFrom(logical().date, p.due);
     if(p.dueGuess) return p.dueSlot ? `No ${esc(p.dueSlot.toLowerCase())} date yet${p.dueFile ? ` · add it in ${esc(p.dueFile)}` : ""}` : "No due date yet";
     return `${p.club ? esc(p.dueLabel||"Event") : "Due"} ${dayLabel(p.due)} · ${days<0 ? "past" : days===0 ? "today" : days===1 ? "tomorrow" : `in ${days} days`}`; };
   let body = "";
   if(tab==="tests"){
-    body = tests.map(e=>{
+    body = past.map(e=>`<div class="prep-row past" data-uid="${esc(e.uid)}"><span class="prep-dot"></span><div class="grow"><b>${esc(e.name)}</b>
+        <div class="muted small">Was ${dayLabel(e.dk)} · did you take it, or did it get moved?</div>${askRow("Test done", "prep", e.dk)}</div>
+        <button class="x prep-x" title="Delete this test" aria-label="Delete this test">✕</button></div>`).join("");
+    body += tests.map(e=>{
       const plan = state.tasks.filter(t=>t.prepFor===e.uid).sort((a,b)=>a.date<b.date?-1:1);
       const lk = (state.lockedLog||{})[e.uid], lockedBtn = `<button class="icon-btn prep-locked" title="Study for it in Locked" aria-label="Study in Locked">${LOCKED_ICON}</button>`;
       const notes = lockedNotesFor(e);
       const when = `${dayLabel(e.dk)} · ${e.days===0 ? "today" : e.days===1 ? "tomorrow" : `in ${e.days} days`}${lk && lk.n ? ` · ${lk.n} in Locked${lk.score!=null ? ` (${lk.score}%)` : ""}` : ""}${notes ? ` · <button type="button" class="prep-notes" title="Open what you need to know in Locked">${esc(notes)}</button>` : ""}`;
       if(!plan.length) return `<div class="prep-row" data-uid="${esc(e.uid)}"><span class="prep-dot"></span><div class="grow"><b>${esc(e.name)}</b><div class="muted small">${when}</div></div>
-        <button class="primary mini prep-go">Plan study</button>${lockedBtn}<button class="x prep-x" title="Not for this one">✕</button></div>`;
+        <button class="primary mini prep-go">Plan study</button>${dateBtn("prep-dt", e.dk, "Change the test date")}${doneBtn("prep-done", "Test done: clear it off")}${lockedBtn}<button class="x prep-x" title="Delete this test" aria-label="Delete this test">✕</button></div>`;
       const done = plan.filter(t=>t.done).length, pm = prepPlan(e.uid)||{}, topics = pm.topics, ks = (PREP_KINDS[pm.kind]||{}).s;
       return `<div class="prep-row planned" data-uid="${esc(e.uid)}"><span class="prep-dot"></span><div class="grow"><b>${esc(e.name)}</b><div class="muted small">${when}${ks ? ` · ${ks}` : ""} · ${done}/${plan.length} done${topics ? ` · ${esc(topics)}` : ""}</div>
-        <div class="prep-days">${plan.map(t=>`<span class="pd ${t.done?"done":""} ${t.date===logical().dk?"now":""}" ${t.done ? "" : `draggable="true" data-tid="${esc(t.id)}"`} title="${esc(t.text)}${t.from!=null ? " · "+fmt(t.from) : ""}${t.done ? "" : " (drag onto a day in the calendar to move it)"}">${dayLabel(t.date).split(",")[0]}</span>`).join("")}</div></div>
-        ${lockedBtn}<button class="icon-btn prep-edit" title="Edit plan" aria-label="Edit plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div>`;
-    }).join("") || `<div class="muted small prep-empty">No tests coming up. Tests on your calendar show up here, or add one.</div>`;
+        ${done===plan.length || e.days===0 ? `<button type="button" class="prep-fin" title="${done===plan.length ? "Every study session is done" : "Took it already"}? Click to clear this test off the list">${ic("check")}<span>Test done</span></button>` : `<div class="prep-days">${plan.map(t=>`<span class="pd ${t.done?"done":""} ${t.date===logical().dk?"now":""}" ${t.done ? "" : `draggable="true" data-tid="${esc(t.id)}"`} title="${esc(t.text)}${t.from!=null ? " · "+fmt(t.from) : ""}${t.done ? "" : " (drag onto a day in the calendar to move it)"}">${dayLabel(t.date).split(",")[0]}</span>`).join("")}</div>`}</div>
+        ${dateBtn("prep-dt", e.dk, "Change the test date")}${done===plan.length || e.days===0 ? "" : doneBtn("prep-done", "Test done: clear it off, even if you didn't use every session")}${lockedBtn}<button class="icon-btn prep-edit" title="Edit plan" aria-label="Edit plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div>`;
+    }).join("");
+    if(!body) body = `<div class="muted small prep-empty">No tests coming up. Tests on your calendar show up here, or add one.</div>`;
     body += `<div class="prep-foot"><button class="sh-add prep-new">+ Add a test</button><button class="sh-add prep-open-locked">${LOCKED_ICON} Open Locked</button></div>`;
   } else if(tab==="clubs"){
     const clubDay = (k)=>{ const [y,m,d] = k.split("-").map(Number), dt = new Date(y,m-1,d), n = daysFrom(logical().date, k);
@@ -1894,17 +3021,18 @@ function renderPrep(){
   } else {
     body = projs.map(p=>{
       const done = p.steps.filter(s=>s.done).length, n = p.steps.length || 1, next = p.steps.find(s=>!s.done);
-      const days = daysFrom(logical().date, p.due), late = next && next.date < logical().dk;
-      return `<div class="prep-row proj" data-pid="${p.id}"><span class="prep-dot"></span><div class="grow"><b>${esc(p.name)}</b>
+      const days = daysFrom(logical().date, p.due), late = next && next.date < logical().dk, over = days < 0;
+      return `<div class="prep-row proj ${over?"past":""}" data-pid="${p.id}"><span class="prep-dot"></span><div class="grow"><b>${esc(p.name)}</b>
         <div class="muted small">${kindName(p) && p.type!=="other" || p.kindName ? esc(kindName(p))+" · " : ""}${dueLine(p)}${p.weekly ? ` · ${p.weekly}× a week` : ""}</div>
         <div class="pj-bar"><i style="width:${Math.round(done/n*100)}%"></i></div>
-        <div class="small pj-next ${late?"late":""}">${next ? `Next: ${esc(next.t)}${(next.subs||[]).length ? ` (${next.subs.filter(x=>x.done).length}/${next.subs.length})` : ""} · ${late ? "was due " : "by "}${dayLabel(next.date).split(",").slice(0,2).join(",")}` : "All steps done ✓"}</div></div>
-        <button class="icon-btn pj-edit" title="Edit project" aria-label="Edit project"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div>`;
+        <div class="small pj-next ${late?"late":""}">${next ? `Next: ${esc(next.t)}${(next.subs||[]).length ? ` (${next.subs.filter(x=>x.done).length}/${next.subs.length})` : ""} · ${late ? "was due " : "by "}${dayLabel(next.date).split(",").slice(0,2).join(",")}` : "All steps done ✓"}</div>
+        ${over ? `<div class="muted small pj-over">The due date went by. Finished it, or did it get pushed back?</div>${askRow("Project done", "pj", p.due < logical().dk ? logical().dk : p.due)}` : ""}</div>
+        ${over ? "" : dateBtn("pj-dt", p.due, "Change the due date") + doneBtn("pj-done", "Project done: clear it off")}<button class="icon-btn pj-edit" title="Edit project" aria-label="Edit project"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div>`;
     }).join("") || `<div class="muted small prep-empty">No big projects yet? Find some!</div>`;
     body += `<button class="sh-add pj-new">+ New project</button>`;
   }
   box.innerHTML = `<div class="prep"><div class="prep-tabs" role="tablist">
-      ${showT ? `<button class="prep-tab ${tab==="tests"?"on":""}" data-pt="tests">Tests${tests.length ? ` <span>${tests.length}</span>` : ""}</button>` : ""}
+      ${showT ? `<button class="prep-tab ${tab==="tests"?"on":""}" data-pt="tests">Tests${tests.length+past.length ? ` <span>${tests.length+past.length}</span>` : ""}</button>` : ""}
       ${showP ? `<button class="prep-tab ${tab==="proj"?"on":""}" data-pt="proj">Projects${projs.length ? ` <span>${projs.length}</span>` : ""}</button>` : ""}
       ${showC ? `<button class="prep-tab ${tab==="clubs"?"on":""}" data-pt="clubs">Clubs <span>${clubs.length}</span></button>` : ""}</div>${body}</div>`;
 }
@@ -1936,11 +3064,48 @@ $("calCard").addEventListener("click", async e=>{
     if(e.target.closest(".pj-edit")) openProjectEditor(p.id);
     return;
   }
-  if(row.dataset.pid){ if(e.target.closest(".pj-edit") || !e.target.closest("button")) openProjectEditor(row.dataset.pid); return; }
+  if(e.target.closest(".date-btn")) return;                 // the date picker handles it (see the change listener below)
+  if(row.dataset.pid){ const p = state.projects.find(x=>x.id===row.dataset.pid);
+    if(p && e.target.closest(".pj-done, .pj-fin")){ row.classList.add("leaving"); setTimeout(()=>projectDone(p), 220); return; }
+    if(e.target.closest(".pj-edit") || !e.target.closest("button")) openProjectEditor(row.dataset.pid); return; }
   if(e.target.closest(".prep-go, .prep-edit")) openPlanEditor(row.dataset.uid);
-  else if(e.target.closest(".prep-x")){ state.prepOff[row.dataset.uid] = true; await save("prepOff"); renderPrep(); }
+  else if(e.target.closest(".prep-x")){ const t = findTest(row.dataset.uid); if(t) removeTest(t, "del"); }
+  else if(e.target.closest(".prep-fin, .prep-done")){ const t = findTest(row.dataset.uid); if(t){ row.classList.add("leaving"); setTimeout(()=>removeTest(t, "done"), 220); } }
   else if(row.classList.contains("planned") && !e.target.closest("button")) openPlanEditor(row.dataset.uid);
 });
+// a new date picked for a test or project (calendar icon, or "New date")
+$("calCard").addEventListener("change", e=>{
+  const inp = e.target.closest(".date-btn input"); if(!inp || !inp.value) return;
+  const row = inp.closest(".prep-row"); if(!row) return;
+  if(row.dataset.pid){ const p = state.projects.find(x=>x.id===row.dataset.pid); if(p) moveProject(p, inp.value); return; }
+  const t = findTest(row.dataset.uid); if(t) moveTest(t, inp.value);
+});
+
+// ===== Delete straight from the calendar (day peek, chips, the list under it, the task pop-up) =====
+// A Lock In task just goes. A calendar thing goes off Google Calendar too (same path as Done). A test uses Delete test. All have Undo.
+async function deleteCalTask(id){
+  const i = state.tasks.findIndex(x=>x.id===id); if(i<0) return; const t = state.tasks[i];
+  state.tasks = state.tasks.filter(x=>x!==t);
+  if(/^[rfm]\|/.test(t.recoUid||"")){ state.recoHidden[t.recoUid+"|"+logical().dk] = true; await save("recoHidden"); }
+  await save("tasks"); renderAll();
+  toast("Deleted", esc(t.text), async ()=>{ if(!state.tasks.includes(t)) state.tasks.splice(Math.min(i, state.tasks.length), 0, t); await save("tasks"); renderAll(); });
+}
+async function deleteCalItem(key){
+  const it = upcomingItems(true).find(x=>x.key===key); if(!it) return;
+  const test = isTestTitle(it.title) && findTest(key); if(test){ await removeTest(test, "del"); return; }
+  const back = await markItemDone(it, true);
+  if(cleanOrphanPrep()) await save("tasks");
+  renderAll();
+  toast("Deleted", esc(it.title), async ()=>{ await markItemDone(it, false); await calRestore(back); renderAll(); });
+}
+const delBtn = (cls, what)=> `<span role="button" tabindex="-1" class="cal-del ${cls}" title="Delete ${esc(what)}" aria-label="Delete ${esc(what)}">${ic("trash")}</span>`;
+// the little trash on a chip (week/day/month) or a row in the list under the calendar
+document.addEventListener("click", async e=>{
+  const b = e.target.closest && e.target.closest("#calGrid .cal-del, #calDay .cal-del"); if(!b) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const host = b.closest("[data-tid], [data-key]"); if(!host) return;
+  if(host.dataset.tid) await deleteCalTask(host.dataset.tid); else await deleteCalItem(host.dataset.key);
+}, true);
 
 // ===== Click a day to peek: what's on it, plus a quick add for that exact day =====
 let peekClosed = {d:null, at:0};
@@ -1948,21 +3113,25 @@ function openDayPeek(k){
   const cell = document.querySelector(`#calGrid .cal-cell[data-d="${k}"]`); if(!cell) return;
   closeTaskPop(true);
   const [y,m,d] = k.split("-").map(Number), dt = new Date(y,m-1,d);
-  const its = calItemsByDay()[k] || [], study = state.tasks.filter(t=>t.date===k).sort((a,b)=>(a.from??9e9)-(b.from??9e9));
+  const its = calItemsByDay()[k] || [], study = state.tasks.filter(t=>t.date===k && !t.done).sort((a,b)=>(a.from??9e9)-(b.from??9e9));
   const rel = relDay(dt);
   const pop = document.createElement("div"); pop.className = "task-pop day-peek"; pop.id = "taskPop"; pop.dataset.day = k;
   pop.innerHTML = `
     <div class="dp-head"><div><div class="dp-day">${dt.toLocaleDateString(undefined,{weekday:"long"})}</div><div class="dp-date">${dt.toLocaleDateString(undefined,{month:"long", day:"numeric"})}</div></div><span class="dp-rel">${rel}</span></div>
     <ul class="dp-list">${
-      its.map(it=>`<li class="dp-it ${isTestTitle(it.title)?"test":""}" data-key="${esc(it.key)}"><span class="dp-dot"></span><span class="dp-t">${esc(it.title)}</span>${it.date && !it.allDay ? `<span class="dp-m">${it.date.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}</span>` : isTestTitle(it.title) ? `<span class="dp-m">Test</span>` : ""}</li>`).join("")
-      + study.map(t=>`<li class="dp-it study ${t.done?"done":""}"><span class="dp-dot"></span><span class="dp-t">${esc(t.text)}</span><span class="dp-m">${t.from!=null ? fmt(t.from) : "Task"}</span></li>`).join("")
+      its.map(it=>`<li class="dp-it ${isTestTitle(it.title)?"test":""}" data-key="${esc(it.key)}"><span class="dp-dot"></span><span class="dp-t">${esc(it.title)}</span>${it.date && !it.allDay ? `<span class="dp-m">${it.date.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}</span>` : isTestTitle(it.title) ? `<span class="dp-m">Test</span>` : ""}${delBtn("dp-del", it.title)}</li>`).join("")
+      + study.map(t=>`<li class="dp-it study ${t.done?"done":""}" data-tid="${esc(t.id)}"><span class="dp-dot"></span><span class="dp-t">${esc(t.text)}</span><span class="dp-m">${t.from!=null ? fmt(t.from) : "Task"}</span>${delBtn("dp-del", t.text)}</li>`).join("")
       || `<li class="dp-empty">Nothing on this day yet.</li>`}</ul>
     <form class="dp-add"><span class="dp-plus">+</span><input placeholder="Add something due ${rel==="today"?"today":rel==="tomorrow"?"tomorrow":"this day"}…" autocomplete="off"><button type="button" class="dp-more" title="Add a time and description">More</button></form>`;
   document.body.appendChild(pop);
   cell.classList.add("tp-from"); pop._anchor = cell;
   placeTaskPop(pop);
   requestAnimationFrame(()=>pop.classList.add("open"));
-  pop.addEventListener("click", ev=>{
+  pop.addEventListener("click", async ev=>{
+    const del = ev.target.closest(".dp-del");
+    if(del){ const row = del.closest(".dp-it"); row.classList.add("leaving");
+      if(row.dataset.tid) await deleteCalTask(row.dataset.tid); else await deleteCalItem(row.dataset.key);
+      closeTaskPop(true); openDayPeek(k); return; }
     const li = ev.target.closest(".dp-it[data-key]");
     if(li){ const chip = document.querySelector(`#calGrid .cal-chip[data-key="${CSS.escape(li.dataset.key)}"]`); openTaskPop(li.dataset.key, chip || cell); }
     if(ev.target.closest(".dp-more")) openMakePop(cell, k);
@@ -1987,7 +3156,7 @@ function openTaskPop(key, anchor){
   popKey = key;
   const pop = document.createElement("div"); pop.className = "task-pop"; pop.id = "taskPop"; pop.setAttribute("role","dialog");
   const test = isTestTitle(it.title), subj = detectSubject(it.title);
-  const src = it.src==="cal" ? "To-do calendar" : it.src==="gt" ? (it.list && it.list!=="My Tasks" ? it.list : "Google Tasks") : "Added in Lock In";
+  const src = it.src==="cal" ? "To-do calendar" : it.src==="gt" ? (it.list && it.list!=="My Tasks" ? it.list : "Google Tasks") : it.src==="canvas" ? "Canvas" : "Added in Lock In";
   const desc = (it.src==="gt" ? (it.gt && it.gt.notes) : it.desc || "") || "";
   const when = it.date
     ? `${it.date.toLocaleDateString(undefined,{weekday:"long", month:"short", day:"numeric"})}${!it.allDay ? " · " + it.date.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}) : ""}`
@@ -1995,13 +3164,15 @@ function openTaskPop(key, anchor){
   const rel = it.date ? relDay(it.date) : "";
   const soon = it.date && /today|tomorrow|ago/.test(rel);
   pop.innerHTML = `
-    <div class="tp-tags">${test ? `<span class="tp-tag test">Test</span>` : ""}${subj && subj!=="Other" ? `<span class="tp-tag">${esc(subj)}</span>` : ""}<span class="tp-tag soft">${esc(src)}</span></div>
+    <div class="tp-tags">${test ? `<span class="tp-tag test">Test</span>` : ""}${subj && subj!=="Other" ? `<span class="tp-tag">${esc(subj)}</span>` : it.cls ? `<span class="tp-tag">${esc(it.cls)}</span>` : ""}<span class="tp-tag soft">${esc(src)}</span></div>
     <div class="tp-title">${esc(it.title)}</div>
     <div class="tp-due ${soon ? "soon" : ""}"><span class="tp-ic">${ic("cal")}</span><span>${esc(when)}${rel ? ` <b>${rel}</b>` : ""}</span></div>
     ${it.src==="local"
       ? `<textarea class="tp-edit" rows="3" placeholder="Add a description…">${esc(desc)}</textarea>`
+      : it.src==="canvas"
+      ? `<div class="tp-desc ${desc ? "" : "none"}">${desc ? esc(desc.trim()).replace(/\n/g,"<br>") : "No notes from your teacher."}</div>${/^https:\/\//.test(it.canvas.url||"") ? `<a class="tp-link" href="${esc(it.canvas.url)}" target="_blank" rel="noopener">Open in Canvas ↗</a>` : ""}`
       : `<div class="tp-desc ${desc ? "" : "none"}">${desc ? esc(desc.trim()).replace(/\n/g,"<br>") : "No description. Add one in Google Calendar and it shows up here."}</div>`}
-    <div class="tp-actions"><button class="ghost mini tp-close">Close</button><button class="primary mini tp-done">✓ Done</button></div>`;
+    <div class="tp-actions"><button class="ghost mini sh-danger tp-del">Delete</button><span style="flex:1"></span><button class="ghost mini tp-close">Close</button><button class="primary mini tp-done">✓ Done</button></div>`;
   document.body.appendChild(pop);
   anchor.classList.add("tp-from");
   pop._anchor = anchor;
@@ -2010,9 +3181,10 @@ function openTaskPop(key, anchor){
   pop.querySelector(".tp-close").onclick = ()=>closeTaskPop();
   const ed = pop.querySelector(".tp-edit");
   if(ed){ let tm; ed.addEventListener("input", ()=>{ clearTimeout(tm); tm = setTimeout(async ()=>{ it.local.desc = ed.value; await save("dueItems"); }, 300); }); }
+  pop.querySelector(".tp-del").onclick = async ()=>{ closeTaskPop(); await deleteCalItem(it.key); };
   pop.querySelector(".tp-done").onclick = async ()=>{
     closeTaskPop(); await markItemDone(it, true);
-    if(it.src==="gt"){ gtasksCall({action:"complete", list:it.gt.list, id:it.gt.id}).then(async r=>{ if(r.ok){ state.gtasks = state.gtasks.filter(x=>x!==it.gt); await save("gtasks"); } }).catch(()=>{}); }
+    if(cleanOrphanPrep()) await save("tasks");
     setTimeout(renderAll, 250);
   };
 }
@@ -2063,16 +3235,17 @@ function closeTaskPop(now){
   pop.classList.remove("open"); pop.classList.add("closing");
   setTimeout(()=>pop.remove(), 220);
 }
-document.addEventListener("mousedown", e=>{ if($("taskPop") && !e.target.closest(".task-pop, .cal-chip[data-key], #calDay li[data-key], #makeTaskBtn, .addhere, .tmore")) closeTaskPop(); }, true);
+document.addEventListener("mousedown", e=>{ if($("taskPop") && !e.target.closest(".task-pop, .cal-chip[data-key], #calDay li[data-key], #makeTaskBtn, .addhere, .tmore, #schedule li.routine")) closeTaskPop(); }, true);
 document.addEventListener("keydown", e=>{ if(e.key==="Escape" && $("taskPop")){ e.stopPropagation(); closeTaskPop(); } }, true);
 // scrolling moves it along with the task; it closes once the task scrolls out of view
 window.addEventListener("scroll", ()=>{ const p = $("taskPop"); if(p && p._anchor && !placeTaskPop(p)) closeTaskPop(); }, {passive:true});
 window.addEventListener("resize", ()=>{ const p = $("taskPop"); if(p && p._anchor) placeTaskPop(p); });
 
 // ===== Checking things off → Google Calendar =====
-// A task that came from your To-do calendar (or one you added with "Add something due") gets a ✓ in front of
-// its title in Google Calendar when you check it off, and loses it if you uncheck it. If Google is blocked
-// (school Wi-Fi), the change waits in a queue and goes through on the next sync.
+// When you finish something that's on your To-do calendar (check off its task, Test done, Project done), its event
+// is deleted from Google Calendar, along with any copies of it (same name, same day), so the calendar only shows
+// what's still left. Unchecking it (or Undo) puts it back. If Google is blocked (school Wi-Fi), the change waits in
+// a queue and goes through on the next sync. Repeating events are never deleted (that would take the whole series).
 const norm = (s)=> String(s||"").toLowerCase().replace(/^\s*✓\s*/,"").replace(/\s+/g," ").trim();
 function calRefOf(it){
   if(!it) return null;
@@ -2084,24 +3257,80 @@ function calRefOf(it){
 function linkedItem(t){
   const items = upcomingItems(true);
   return (t.recoUid && items.find(x=>x.uid===t.recoUid && norm(x.title)===norm(t.text)))
-      || items.find(x=>norm(x.title)===norm(t.text)) || null;
+      || items.find(x=>norm(x.title)===norm(t.text) && (!t.date || !x.date || Math.abs(daysBetween(t.date, ymd(x.date))) <= 7)) || null;
+}
+const cache0 = ()=> (!gtMode() && state.todoUrl && state.todoCache) || [];
+// the To-do calendar events for this item: its own, plus copies of it (same name, same day). Never a repeating one.
+function calCopies(it){
+  const ids = new Set(), own = calRefOf(it); if(own) ids.add(own);
+  const cache = cache0();
+  if(it.date && it.title){
+    const k = norm(cleanTitle(it.title)), dk = ymd(new Date(it.date));
+    for(const e of cache) if(norm(cleanTitle(e.title))===k && ymd(new Date(e.start))===dk) ids.add(e.uid);
+  }
+  const n = {}; for(const e of cache) n[e.uid] = (n[e.uid]||0) + 1;
+  return [...ids].filter(id=>!(n[id] > 1));
+}
+// Done → a ✓ in front of its name on Google Calendar (never deleted). Gives back what it takes to undo that.
+async function calRemove(it){
+  if(!it || !state.tasksUrl) return null;
+  const ids = calCopies(it); if(!ids.length) return null;
+  const d = it.date ? new Date(it.date) : null;
+  const hide = cache0().filter(e=>ids.includes(e.uid)).map(e=>"c|"+e.uid+"|"+e.start).filter(k=>k!==it.key && !state.todoDone[k]);
+  for(const k of hide) state.todoDone[k] = true;                    // the copies go away here right now too
+  if(hide.length) await save("todoDone");
+  const back = {ids, hide, title:it.title, date:d ? ymd(d) : null, time:(d && !it.allDay) ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : null,
+                desc:it.desc||"", local:it.src==="local" ? it.local.id : null};
+  state.doneQueue = (state.doneQueue||[]).filter(x=>!ids.includes(x.id)).concat(ids.map(id=>({id, done:true})));
+  await save("doneQueue"); flushDone();
+  return back;
+}
+// Undo: take the ✓ back off (or add a finished Google Task again).
+async function calRestore(back){
+  if(back && back.gt){                                              // a Google Task: add it back
+    if(back.canvas){ state.canvasKeep = {...(state.canvasKeep||{}), [back.canvas]: true}; await save("canvasKeep"); }
+    if(back.date && !back.canvas){ state.dueItems = [...(state.dueItems||[]), {id:Math.random().toString(36).slice(2), title:back.title, date:back.date, time:back.time, desc:back.desc}];
+      await save("dueItems"); syncDueItems().catch(()=>{}); }
+    return;
+  }
+  if(!back || !back.ids) return;
+  for(const k of back.hide||[]) delete state.todoDone[k]; await save("todoDone");
+  state.doneQueue = (state.doneQueue||[]).filter(x=>!back.ids.includes(x.id)).concat(back.ids.map(id=>({id, done:false})));
+  await save("doneQueue"); flushDone();                             // take the ✓ back off
 }
 async function markItemDone(it, done){
   if(it.src==="local"){ it.local.done = done; await save("dueItems"); }
   else if(done) { state.todoDone[it.key] = true; await save("todoDone"); }
   else { delete state.todoDone[it.key]; await save("todoDone"); }
-  const id = calRefOf(it); if(id) queueDone(id, done);
+  const gt = it.src==="gt" ? it.gt : (it.src==="canvas" && gtMode() && it.canvas && it.canvas.task) ? it.canvas.task
+           : (it.src==="local" && it.local && it.local.taskId) ? {id:it.local.taskId, list:it.local.list} : null;
+  if(gt){                                                          // Google Tasks: done here = checked off there (Undo adds it again)
+    if(done){ gtDone(gt); return {gt, title:it.title, date:it.date ? ymd(new Date(it.date)) : null,
+                                  time:(it.date && !it.allDay) ? `${pad(new Date(it.date).getHours())}:${pad(new Date(it.date).getMinutes())}` : null, desc:it.desc||"", canvas:it.src==="canvas" ? it.canvas.id : null}; }
+    return null;
+  }
+  return done ? calRemove(it) : null;
 }
 async function syncTaskDone(t){
+  if(t.gtId){                                                       // came from Google Tasks: check off here = checked off there
+    if(t.done){ state.todoDone["g|"+t.gtId] = true; await save("todoDone"); gtDone({id:t.gtId, list:t.gtList}); }
+    else {
+      delete state.todoDone["g|"+t.gtId]; await save("todoDone");
+      try{ const r = await gtasksCall({action:"addTask", title:t.text, due:t.date, notes:t.desc||""});
+        if(r && r.ok && r.id){ t.gtId = r.id; t.gtList = r.list; t.gtSync = {title:t.text, due:t.date, notes:t.desc||""}; await save("tasks"); } }catch(e){}
+    }
+    return;
+  }
   if(t.done){
     const it = linkedItem(t); if(!it) return;
     t.calLink = {key:it.key, id:calRefOf(it), local:it.src==="local" ? it.local.id : null};
-    await markItemDone(it, true);
+    t.calLink.back = await markItemDone(it, true);
   } else if(t.calLink){                                             // unchecked: undo it everywhere
     const L = t.calLink; t.calLink = null;
     if(L.local){ const d = (state.dueItems||[]).find(x=>x.id===L.local); if(d){ d.done = false; await save("dueItems"); } }
     else { delete state.todoDone[L.key]; await save("todoDone"); }
-    if(L.id) queueDone(L.id, false);
+    if(L.back) await calRestore(L.back);
+    else if(L.id) queueDone(L.id, false);                            // checked off in an older version: just take the ✓ off
   }
 }
 async function queueDone(id, done){
@@ -2115,14 +3344,17 @@ async function flushOnce(){
   if(!state.tasksUrl || !(state.doneQueue||[]).length) return;
   for(const q of [...state.doneQueue]){
     let r;
-    try{ r = await gtasksCall({action: q.done ? "doneEvent" : "undoneEvent", id:q.id, cal:todoCalendarId()||null}); }
+    try{ r = await gtasksCall({action: q.del ? "deleteEvent" : q.done ? "doneEvent" : "undoneEvent", id:q.id, cal:todoCalendarId()||null}); }
     catch(e){ return; }                                             // offline or blocked: try again next sync
-    // sent, or the event is gone, or the script is too old to know this action → stop retrying it
-    if(r && (r.ok || /not found/i.test(r.error||"") || Array.isArray(r.tasks))){
-      state.doneQueue = (state.doneQueue||[]).filter(x=>!(x.id===q.id && x.done===q.done));
+    if(!(state.doneQueue||[]).some(x=>x.id===q.id && !!x.del===!!q.del && x.done===q.done)) continue;   // undone while it was on its way
+    q.tries = (q.tries||0) + 1;
+    // sent, or the event is gone, or the script is too old to know this action, or it keeps failing → stop retrying it
+    if(r && (r.ok || /not found|repeat/i.test(r.error||"") || Array.isArray(r.tasks) || q.tries >= 5)){
+      state.doneQueue = (state.doneQueue||[]).filter(x=>!(x.id===q.id && !!x.del===!!q.del && x.done===q.done));
       await save("doneQueue");
+      if(q.del && r && r.ok){ state.calDeleted = {...(state.calDeleted||{}), [q.id]: Date.now()}; await save("calDeleted"); }   // (until the calendar reloads)
       if(Array.isArray(r.tasks) && !oldScriptWarned){ oldScriptWarned = true;
-        toast("Update your Google script", "To ✓ things in Google Calendar when you check them off: Settings → Copy script → paste it at script.google.com → Deploy → Manage deployments → ✎ → New version → Deploy."); }
+        toast("Update your Google script", "To clear finished things off Google Calendar: Settings → Sync → Google sync → Copy script → paste it at script.google.com → Deploy → Manage deployments → ✎ → New version → Deploy."); }
     }
   }
 }
@@ -2133,6 +3365,17 @@ async function catchUpDone(){
   state.doneCatchUp = true; await save("doneCatchUp"); await save("tasks");
 }
 
+// a Google Task you finish here gets checked off in Google Tasks (it is never deleted)
+const gtGoing = new Set();
+async function gtDone(gt){
+  if(!gt || !gt.id || gtGoing.has(gt.id)) return; gtGoing.add(gt.id);
+  state.gtDoneIds = [...new Set([...(state.gtDoneIds||[]), gt.id])];
+  try{
+    const r = await gtasksCall({action:"complete", list:gt.list, id:gt.id});
+    if(r && r.ok){ state.gtasks = (state.gtasks||[]).filter(x=>x!==gt && x.id!==gt.id); await save("gtasks"); }
+  }catch(e){}
+  gtGoing.delete(gt.id);
+}
 async function gtasksCall(params){
   const u = new URL(state.tasksUrl);
   Object.entries(params).forEach(([k,v])=>{ if(v!=null) u.searchParams.set(k,v); });
@@ -2144,19 +3387,109 @@ async function gtasksCall(params){
 async function syncTasks(force){
   if(!state.tasksUrl) return;
   if(!force && Date.now()-state.gtasksAt < 3*60e3) return;
+  const asked = Date.now();
   try{
     const r = await gtasksCall({action:"list"});
     if(!Array.isArray(r.tasks)) throw new Error(r.error || "unexpected reply");
     state.gtasks = r.tasks; state.gtasksAt = Date.now(); state.gtasksError = "";
+    const v = +r.v || 0; if(v!==state.scriptV){ state.scriptV = v; await save("scriptV"); }
+    if(!v && state.gtNagDay!==logical().dk){ state.gtNagDay = logical().dk; await save("gtNagDay");
+      toast("Update your Google script", "To switch from the To-do calendar to Google Tasks: Settings → Sync → Google sync → Copy script → paste it at script.google.com → Deploy → Manage deployments → ✎ → New version → Deploy.", null, null, 15000); }
+    if(Array.isArray(r.done)){ state.gtDoneIds = [...new Set([...r.done.map(x=>x.id), ...(state.gtDoneIds||[]).filter(id=>gtGoing.has(id))])]; await save("gtDoneIds"); }
     await save("gtasks"); await save("gtasksAt");
+    if(gtMode()){
+      // a day you moved something to in Lock In stays until Google has it; after that Google's date wins (so moving it there works too)
+      const pend = new Set((state.moveQueue||[]).filter(q=>q.kind==="task").map(q=>q.id));
+      let mv = false;
+      for(const k of Object.keys(state.calMoves||{})) if(/^g\|/.test(k)){ const id = k.slice(2);
+        if(!pend.has(id) && !((state.gtMovedAt||{})[id] > asked - 2000)){ delete state.calMoves[k]; mv = true; } }
+      if(mv) await save("calMoves");
+      if(!state.todoMoved) await moveTodoToTasks();
+      await linkGtTasks();
+    }
   }catch(e){ state.gtasksError = e.message; }
   await save("gtasksError");
   renderAll();
 }
+// "No school" / "No classes" days (Canvas puts them on its calendar) aren't assignments, so Lock In skips them.
+const NO_SCHOOL_RX = /^\W*(no school|no classes|school closed|student holiday)\b/i;
+function isNoSchool(title){
+  const t = cleanTitle(title);
+  return NO_SCHOOL_RX.test(t) && t.length <= 60 && !/\b(hw|homework|essay|test|quiz|exam|due|assignment|project|worksheet|lab|study|read|turn in|submit)\b/i.test(t);
+}
+// Once, when your script is new enough: whatever's still on the old To-do calendar is copied into Google Tasks, and
+// what you added in Lock In gets sent to Google Tasks (it matches ones that are already there, so no copies).
+async function moveTodoToTasks(){
+  const cal = todoCalendarId();
+  let r; try{ r = cal ? await gtasksCall({action:"todoToTasks", cal}) : {ok:true, moved:0}; }catch(e){ return; }
+  if(!r || !r.ok) return;
+  state.todoMoved = true; await save("todoMoved");
+  const today = logical().dk;
+  for(const d of (state.dueItems||[])) if(!d.done && !d.taskId && d.date >= addDays(today, -3)){ d.synced = false; d.eventId = null; d.existed = false; }
+  await save("dueItems");
+  state.todoCache = null; await save("todoCache");
+  toast("Lock In uses Google Tasks now", `${r.moved ? `${r.moved} thing${r.moved===1?"":"s"} moved over from your To-do calendar. ` : ""}What you add shows up in Google Calendar under <b>Tasks</b>. You can delete the To-do calendar.`, null, null, 12000);
+  setTimeout(()=>{ syncDueItems().then(()=>syncTasks(true)).catch(()=>{}); }, 500);
+}
+// Google Tasks due today → Today's tasks (and onto today's schedule). Then the two stay matched up:
+// rename, move, add notes, check off or delete it in Google Tasks and Lock In follows; check it off, rename or move it here and Google Tasks follows.
+async function linkGtTasks(){
+  if(!gtMode() || !Array.isArray(state.gtasks)) return;
+  const {dk} = logical(), byId = new Map(state.gtasks.map(g=>[g.id, g])), doneIds = new Set(state.gtDoneIds||[]);
+  const canvasOf = new Map((state.canvasItems||[]).filter(c=>c.task).map(c=>[c.task.id, c]));
+  let changed = false, added = [];
+  const due = (g)=> g.due ? String(g.due).slice(0,10) : "";
+  // 1) tasks that are already linked
+  for(let i = state.tasks.length - 1; i >= 0; i--){
+    const t = state.tasks[i]; if(!t.gtId || t.done) continue;
+    const g = byId.get(t.gtId), was = t.gtSync || {};
+    if(!g){
+      if(gtGoing.has(t.gtId)) continue;
+      if(doneIds.has(t.gtId)){ t.done = true; t.doneOn = dk; t.doneAt = logical().mins; if(t.recoUid) await finishSuggestion(t.recoUid).catch(()=>{}); }   // checked off in Google Tasks
+      else state.tasks.splice(i, 1);                                    // deleted in Google Tasks
+      changed = true; continue;
+    }
+    const now = {title:cleanTitle(g.title), due:due(g), notes:gtBody(g.notes)}, tm = gtTime(g.notes);
+    if(now.title!==was.title){ t.text = now.title; changed = true; }
+    else if(t.text!==was.title){ queueMove({kind:"edit", id:g.id, list:g.list, title:t.text}); now.title = t.text; }
+    if(now.due!==was.due){ if(now.due && now.due!==t.date){ t.date = now.due; t.from = t.to = null; delete t.auto; delete t.timeSet; } changed = true; }
+    else if(t.date && t.date!==was.due && !(t.carriedFrom && t.date===dk)){ queueMove({kind:"task", id:g.id, list:g.list, date:t.date}); now.due = t.date; }
+    if(now.notes!==was.notes){ if(now.notes) t.desc = now.notes; else delete t.desc; changed = true; }
+    const tmK = tm ? tm.h*60+tm.m : null;
+    if(tmK!==(was.tm??null)){ if(tmK!=null && t.date===dk){ const len = (t.to!=null && t.from!=null) ? t.to - t.from : guessLen(t); t.from = tmK; t.to = tmK + len; t.timeSet = true; delete t.auto; } changed = true; }
+    now.tm = tmK; t.gtSync = now;
+  }
+  // 2) new ones due today
+  if(state.gtToday !== false){
+    const linked = new Set(state.tasks.filter(t=>t.gtId).map(t=>t.gtId));
+    for(const g of state.gtasks){
+      if(due(g)!==dk || linked.has(g.id) || (state.gtSeen||{})[g.id] || state.todoDone["g|"+g.id]) continue;
+      const c = canvasOf.get(g.id);
+      if(c && (canvasSkipped(c.cls) || state.todoDone["k|"+c.id])) continue;
+      const title = cleanTitle(g.title); if(!title || isTestTitle(title)) continue;   // tests get study sessions instead
+      state.gtSeen = {...(state.gtSeen||{}), [g.id]: dk};
+      const mine = state.tasks.find(t=>t.date===dk && !t.gtId && norm(t.text)===norm(title));
+      const tm = gtTime(g.notes), body = gtBody(g.notes);
+      const sync = {title, due:dk, notes:body, tm:tm ? tm.h*60+tm.m : null};
+      if(mine){ mine.gtId = g.id; mine.gtList = g.list; mine.gtSync = sync; changed = true; continue; }   // you already have it: just link them
+      const t = {id:Math.random().toString(36).slice(2), text:title, subject:detectSubject(title), date:dk, done:false, from:null, to:null,
+                 gtId:g.id, gtList:g.list, gtSync:sync, recoUid:c ? "k|"+c.id : "g|"+g.id, ...(body ? {desc:body} : {})};
+      t.est = guessLen(t);
+      if(tm){ t.from = sync.tm; t.to = sync.tm + t.est; t.timeSet = true; }
+      state.tasks.push(t); added.push(t); changed = true;
+    }
+    const keep = addDays(dk, -7), gs = state.gtSeen||{};                 // forget old ones
+    for(const k of Object.keys(gs)) if(gs[k] < keep){ delete gs[k]; }
+    await save("gtSeen");
+  }
+  if(changed){ await save("tasks"); renderAll(); }
+  if(added.length) toast(added.length===1 ? `From Google Tasks: ${esc(added[0].text)}` : `${added.length} tasks from Google Tasks`,
+    added.length===1 ? (added[0].from!=null ? `On today's schedule at ${fmt(added[0].from)}.` : "Added to today.") : "Added to today's tasks and schedule.");
+}
 
 // To-do calendar (iCal) → Coming up
 async function syncTodo(force){
-  if(!state.todoUrl) return;
+  if(!state.todoUrl || gtMode()) return;                            // Google Tasks took over from the To-do calendar
   if(!force && Date.now()-state.todoAt < 3*60e3) return;
   try{
     const r = await fetch(state.todoUrl, {cache:"no-store"});
@@ -2168,6 +3501,10 @@ async function syncTodo(force){
     state.todoCache = ICal.expand(ICal.parse(text), from, to).map(e=>({uid:e.uid, title:e.title, start:e.start.getTime(), end:e.end ? e.end.getTime() : null, allDay:e.allDay, desc:(e.desc||"").slice(0,600)}));
     state.todoAt = Date.now(); state.todoError = "";
     await save("todoCache"); await save("todoAt");
+    if(Object.keys(state.calDeleted||{}).length){ const live = new Set(state.todoCache.map(e=>e.uid)), cd = {};
+      for(const [u, at] of Object.entries(state.calDeleted)) if(live.has(u) && Date.now()-at < 864e5) cd[u] = at;   // still in the feed (Google can lag a bit)
+      state.calDeleted = cd; await save("calDeleted"); }
+    try{ if(cleanOrphanPrep()) await save("tasks"); }catch(e){}
   }catch(e){ state.todoError = e.message; }
   await save("todoError");
   renderAll();
@@ -2227,14 +3564,27 @@ async function syncDueItems(){
   dueSyncing = true; let sent = 0, failed = 0;
   try{
     for(const t of (state.dueItems||[]).filter(x=>!x.synced && !x.done)){
+      if(gtMode()){                                                   // → Google Tasks (shows in Google Calendar's "Tasks")
+        const g = (state.gtasks||[]).find(x=>norm(cleanTitle(x.title))===norm(t.title) && x.due && x.due.slice(0,10)===t.date);
+        if(g){ t.synced = true; t.taskId = g.id; t.list = g.list; t.existed = true; t.syncedAt = Date.now(); sent++; continue; }
+        try{
+          const r = await gtasksCall({action:"addTask", title:t.title, due:t.date, notes:gtNotes(t.time, t.desc)});
+          if(r && r.ok && r.id){ t.synced = true; t.taskId = r.id; t.list = r.list; t.syncedAt = Date.now(); if(r.existed) t.existed = true; sent++; }
+          else if(r && Array.isArray(r.tasks)){ state.scriptV = 0; await save("scriptV"); break; }   // the old script is back: use the calendar again
+          else { failed++; t.syncError = (r && r.error) || "not saved"; }
+        }catch(e){ failed++; t.syncError = e.message; break; }
+        continue;
+      }
+      const have = cache0().find(e=>norm(cleanTitle(e.title))===norm(t.title) && ymd(new Date(e.start))===t.date && !/^\s*✓/.test(e.title) && !(state.calDeleted||{})[e.uid]);
+      if(have){ t.synced = true; t.eventId = have.uid; t.existed = true; sent++; continue; }   // Google Calendar already has it: don't make a copy
       try{
         const r = await gtasksCall({action:"addEvent", title:t.title, date:t.date, time:t.time||null, desc:t.desc||"", cal:todoCalendarId()||null});
-        if(r && r.ok){ t.synced = true; t.eventId = r.id; sent++; }
+        if(r && r.ok){ t.synced = true; t.eventId = r.id; if(r.existed) t.existed = true; sent++; }
         else { failed++; t.syncError = (r && r.error) || "not saved"; }
       }catch(e){ failed++; t.syncError = e.message; break; }            // network blocked — try again later
     }
     if(sent || failed) await save("dueItems");
-    if(sent) setTimeout(()=>syncTodo(true), 15000);
+    if(sent) setTimeout(()=> gtMode() ? syncTasks(true) : syncTodo(true), gtMode() ? 3000 : 15000);
   } finally { dueSyncing = false; }
   return {sent, failed};
 }
@@ -2247,15 +3597,17 @@ async function addDueItem(title, date, time, desc){
   renderAll();
   const undo = async ()=>{
     state.dueItems = state.dueItems.filter(x=>x.id!==item.id); await save("dueItems"); renderAll();
-    if(item.synced && item.eventId) gtasksCall({action:"deleteEvent", id:item.eventId, cal:todoCalendarId()||null}).catch(()=>{});
+    if(item.synced && item.taskId && !item.existed) gtasksCall({action:"removeTask", id:item.taskId, list:item.list}).catch(()=>{});
+    else if(item.synced && item.eventId && !item.existed) gtasksCall({action:"deleteEvent", id:item.eventId, cal:todoCalendarId()||null}).catch(()=>{});
   };
   if(!state.tasksUrl){
     toast(`Added “${title}”`, dueLabel(date, time) + `<br>Saved in Lock In · set up Google sync in Settings to send it to Google Calendar`, undo);
     return;
   }
-  toast(`Added “${title}”`, dueLabel(date, time) + `<br>Adding to Google Calendar…`, undo);
+  const where = gtMode() ? "Google Tasks" : "Google Calendar";
+  toast(`Added “${title}”`, dueLabel(date, time) + `<br>Adding to ${where}…`, undo);
   const r = await syncDueItems(); renderAll();
-  const line = item.synced ? `<br>Added to Google Calendar ✓` : `<br>Saved here · will add to Google Calendar when it can reach Google`;
+  const line = item.synced ? `<br>Added to ${where} ✓` : `<br>Saved here · will add to ${where} when it can reach Google`;
   if($("toast").classList.contains("show")) toast(`Added “${title}”`, dueLabel(date, time) + line, undo);
   return item;
 }
@@ -2276,9 +3628,11 @@ function tomorrowInfo(){
 $("sleepBtn").onclick = ()=>{
   const open = openTasks();
   if(!open.length) return logSleep();
-  $("checkList").innerHTML = open.map(t=>`<li data-id="${t.id}">
+  const wt = new Map(balanceOn() ? todayPlan().wait.map(x=>[x.t.id, x.to]) : []), tk = tomorrowInfo().k;
+  $("checkList").innerHTML = open.map(t=>{ const w = wt.get(t.id), best = w && w!==tk;
+    return `<li data-id="${t.id}">
       <label class="row-c"><input type="checkbox" class="cd"><span>${esc(t.text)}</span></label>
-      <select class="cw"><option value="tomorrow">Move to tomorrow</option><option value="drop">Drop it</option></select></li>`).join("");
+      <select class="cw">${best ? `<option value="${w}">Move to ${esc(shortDay(w).split(",")[0])} (can wait)</option>` : ""}<option value="tomorrow">Move to tomorrow</option><option value="drop">Drop it</option></select></li>`; }).join("");
   $("checkTomorrow").innerHTML = tomorrowInfo().txt;
   $("checkin").classList.remove("hidden");
 };
@@ -2289,13 +3643,13 @@ $("checkSave").onclick = async ()=>{
   let moved = 0;
   document.querySelectorAll("#checkList li").forEach(li=>{
     const t = state.tasks.find(x=>x.id===li.dataset.id); if(!t) return;
-    if(li.querySelector(".cd").checked){ t.done = true; t.doneOn = dk; }
+    if(li.querySelector(".cd").checked){ t.done = true; t.doneOn = dk; noteTime(t); }
     else if(li.querySelector(".cw").value==="drop") state.tasks = state.tasks.filter(x=>x!==t);
-    else { t.date = tk; moved++; }
+    else { const v = li.querySelector(".cw").value; t.date = /^\d{4}-/.test(v) ? v : tk; t.slips = (t.slips||0) + 1; if(t.date!==dk && !t.timeSet && !t.fixedTime){ t.from = t.to = null; } moved++; }
   });
   await save("tasks"); renderAll();
   $("checkin").classList.add("hidden");
-  logSleep(moved ? `Moved ${moved} to tomorrow.` : "");
+  logSleep(moved ? `Moved ${moved} to another day.` : "");
 };
 async function logSleep(extra){
   const now = Date.now();
@@ -2367,15 +3721,24 @@ function applyDim(){
 function openLock(){
   const {cur} = currentBlock();
   $("lockTitle").textContent = cur ? cur.what : "Focus session";
-  const t = topTask(); $("lockTask").textContent = t ? "→ "+t.text : "Pick ONE thing and do only that.";
+  const t = lockTaskNow(); $("lockTask").textContent = t ? "→ "+t.text : "Pick ONE thing and do only that.";
+  if(timer.pick && timer.used && t) $("lockTitle").textContent = t.subject && t.subject!=="Other" ? t.subject : "Focus session";
   applyDim();
   $("lockOverlay").classList.remove("hidden");
   syncFocusSlider();
-  if(!timer.running && !timer.used) resetTimer(state.focusMin || 25);   // opens paused — press ▶ to start (after a finished session it shows "Break")
+  if(!timer.running && !timer.used) resetTimer(bedCap(state.focusMin || 25));   // opens paused — press ▶ to start (after a finished session it shows "Break"). Near bedtime it's shorter.
+  lockBedNote();
   setPlayLabel(); tickTimer();
 }
 // Minimize: hide the big timer and go work — the session keeps running
+// a small line under the task when the session runs past your bedtime goal
+function lockBedNote(){
+  const el = $("lockBed"); if(!el) return;
+  const m = state.focusMin || 25, now = logical().mins;
+  el.textContent = balanceOn() && !timer.running && now + m > studyEnd() && now < bedMin() + 240 ? `Heads up: this runs past your ${fmt(studyEnd())} goal (bed at ${fmt(bedMin())}). Fine if it has to get done.` : "";
+}
 function closeLock(){
+  artLeave(true);
   $("lockOverlay").classList.add("hidden");
   if(document.fullscreenElement) document.exitFullscreen().catch(()=>{});
   document.title = "New Tab"; renderSessPill();
@@ -2387,10 +3750,10 @@ async function endSession(){
 }
 function startTimer(min){
   commitFocus();
-  timer = {remaining:min*60e3, end:Date.now()+min*60e3, running:true, used:true, segStart:Date.now(), subject:focusSubject()};
+  timer = {remaining:min*60e3, end:Date.now()+min*60e3, running:true, used:true, segStart:Date.now(), subject:focusSubject(), task:(lockTaskNow()||{}).id || null, pick:!!timer.pick};
   saveSession(); setPlayLabel(); document.title = "New Tab";
 }
-function resetTimer(min){ timer = {...timer, remaining:min*60e3, end:0, running:false, used:false, segStart:0}; saveSession(); setPlayLabel(); tickTimer(); }
+function resetTimer(min){ timer = {...timer, remaining:min*60e3, end:0, running:false, used:false, segStart:0, tryRem:0, pick:false}; saveSession(); setPlayLabel(); tickTimer(); }
 function setPlayLabel(){
   const b = $("lockPause");
   const lbl = timer.running ? ic("pause")+" Pause" : timer.used && timer.remaining>0 ? ic("play")+" Resume" : ic("play")+" Start";
@@ -2399,7 +3762,8 @@ function setPlayLabel(){
 }
 // ===== Focus stats: minutes the timer actually ran =====
 function focusSubject(){
-  const {cur} = currentBlock(), t = topTask();
+  const {cur} = currentBlock(), t = lockTaskNow();
+  if(timer.pick && t && t.id===timer.task) return t.subject || "Other";
   if(cur && CLASSES.some(c=>c.name===cur.subj)) return cur.subj;
   return (t && t.subject) || "Other";
 }
@@ -2410,6 +3774,8 @@ function commitFocus(){
   if(mins < 0.05) return;
   const {dk} = logical(), r = state.focusLog[dk] = state.focusLog[dk] || {m:0, s:{}};
   r.m += mins; const sj = timer.subject || "Other"; r.s[sj] = (r.s[sj]||0) + mins;
+  const now = logical().mins; r.seg = (r.seg||[]).concat([[now - mins, now]]).slice(-60);   // when it ran (check-ins use it)
+  if(timer.task){ state.timeSpent[timer.task] = (state.timeSpent[timer.task]||0) + mins; save("timeSpent"); }   // how long this task has really taken
   save("focusLog"); renderFocus();
 }
 const liveFocusMins = ()=> timer.running && timer.segStart ? Math.max(0, (Math.min(Date.now(), timer.end) - timer.segStart)/60e3) : 0;
@@ -2418,21 +3784,86 @@ const sendBg = (msg)=> new Promise(res=>{ try{ chrome.runtime.sendMessage(msg, r
 const timeLeft = ()=> timer.running ? Math.max(0, timer.end-Date.now()) : timer.remaining;
 const fmtClock = (ms)=>{ const s = Math.ceil(ms/1000), hh = Math.floor(s/3600), mm = Math.floor(s/60)%60, ss = s%60; return hh ? `${hh}:${pad(mm)}:${pad(ss)}` : `${pad(mm)}:${pad(ss)}`; };
 function tickTimer(){
-  renderSessPill();
+  renderSessPill(); renderOrbitBar();
   if($("lockOverlay").classList.contains("hidden")) return;
-  const ms = timeLeft();
+  const ms = shownLeft(); lockExtras();
   if(timer.used && ms===0){ $("lockTimer").innerHTML = ic("cup")+" Break"; document.title = "Break time"; }
   else $("lockTimer").textContent = fmtClock(ms);
   setPlayLabel();
+  if(artOn){ if((timer.used && ms===0) || (!timer.running && !artManual)) artLeave(); else $("artTime").textContent = fmtClock(ms); }
 }
+// ===== Fade into space (Settings → Focus): pressing Start fades the timer away over 2 s into the black hole or
+// neutron star, full screen. The card from under Notes is borrowed for it (orbit.js only loads when it's needed)
+// and put back when you return. Esc, Back to timer, pausing, or the session ending brings the clock back.
+let artOn = false, artSpot = null, artBackT = 0, artManual = false;
+function artEnter(manual){                                         // manual = the Space button on the Lock in screen (works even with the setting off, or paused)
+  if(artOn || (!manual && state.lockArt===false) || !$("orbitCard")) return;
+  artOn = true; artManual = !!manual; clearTimeout(artBackT);
+  if(!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(()=>{});   // has to run right in the click
+  $("artTime").textContent = fmtClock(shownLeft());
+  loadExtras().then(()=>{
+    if(!artOn) return;
+    const card = $("orbitCard"), pick = state.lockArtPick || "same";
+    if(card.parentElement!==$("lockArt")){ artSpot = document.createComment("orbit"); card.before(artSpot); card.classList.add("in-lock"); $("lockArt").prepend(card); }
+    // a set pick (or the card being off) shows the black hole / neutron star even if you normally see something else there
+    const want = pick!=="same" ? pick : state.hole==="off" ? (state.space==="neutron" ? "neutron" : "blackhole") : "";
+    if(want && typeof OrbitScene!=="undefined"){
+      if(typeof SceneCustom!=="undefined") SceneCustom.show(false);
+      try{ localStorage.setItem("lockin-hole-white", want==="neutron" ? "1" : ""); }catch(e){}   // orbit.js reads this if it only starts now
+      OrbitScene.setWhite(want==="neutron");
+    }
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{ if(artOn) $("lockOverlay").classList.add("art-on"); }));
+  });
+}
+function artLeave(now){
+  if(!artOn && !now) return;
+  artOn = false; artManual = false; clearTimeout(artBackT);
+  $("lockOverlay").classList.remove("art-on");
+  if(now) artPutBack(); else artBackT = setTimeout(artPutBack, 1000);   // after the 1 s fade back
+}
+function artPutBack(){
+  if(artOn) return;
+  const card = $("orbitCard");
+  if(artSpot){ artSpot.replaceWith(card); artSpot = null; }
+  card.classList.remove("in-lock");
+  applyHoleTheme();                                               // back to its own look under Notes
+}
+$("artBack").onclick = ()=> artLeave();
+$("lockSpace").onclick = ()=> artEnter(true);
+// the black hole's own full screen (button on the card under Notes) gets the same bar: time left + Back to timer,
+// or "Lock in" when no session is going
+function renderOrbitBar(){
+  const card = $("orbitCard"); if(!card || !card.classList.contains("is-full")) return;
+  const going = timer.used, ms = shownLeft();
+  $("orbitTime").hidden = !going;
+  if(going) $("orbitTime").textContent = ms===0 ? "Break" : fmtClock(ms);
+  const lbl = going ? "Back to timer" : "Lock in";
+  if($("orbitBack").dataset.l!==lbl){ $("orbitBack").dataset.l = lbl; $("orbitBack").innerHTML = (going ? BACK_IC : ic("lock")) + " " + lbl; }
+}
+const BACK_IC = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>`;
+$("orbitBack").addEventListener("click", e=>{
+  e.stopPropagation();
+  const go = ()=>{ openLock(); if(!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(()=>{}); };
+  if(document.fullscreenElement) document.exitFullscreen().then(go, go); else go();
+});
+document.addEventListener("fullscreenchange", ()=>{ if(!document.fullscreenElement && artOn) artLeave(); });   // Esc
+document.addEventListener("keydown", e=>{ if(e.key==="Escape" && artOn){ e.stopPropagation(); artLeave(); } }, true);   // Esc here only brings the timer back, it doesn't close Lock in
+function applyArtSettings(){
+  document.querySelectorAll("#artSeg [data-art]").forEach(b=>b.classList.toggle("on", (b.dataset.art==="on") === (state.lockArt!==false)));
+  document.querySelectorAll("#artPickSeg [data-ap]").forEach(b=>b.classList.toggle("on", b.dataset.ap===(state.lockArtPick||"same")));
+  $("artPickSeg").classList.toggle("dim", state.lockArt===false);
+}
+$("artSeg").addEventListener("click", async e=>{ const b = e.target.closest("[data-art]"); if(!b) return; state.lockArt = b.dataset.art==="on"; await save("lockArt"); applyArtSettings(); });
+$("artPickSeg").addEventListener("click", async e=>{ const b = e.target.closest("[data-ap]"); if(!b) return; state.lockArtPick = b.dataset.ap; await save("lockArtPick"); applyArtSettings(); });
 // Small "Locked in · 18:42" pill in the corner of Lock In while a session is going and the big timer is hidden
 function renderSessPill(){
   const p = $("sessPill"), show = timer.used && $("lockOverlay").classList.contains("hidden");
   p.classList.toggle("hidden", !show);
   if(!show) return;
-  const ms = timeLeft();
+  const ms = shownLeft();
   p.innerHTML = ms===0 ? ic("cup")+" Session done · <b>take a break</b>" : `${timer.running ? ic("lock") : ic("pause")} ${timer.running ? "Locked in" : "Paused"} · <b>${fmtClock(ms)}</b>`;
 }
+wireEasy();
 $("sessPill").onclick = openLock;
 $("lockBtn").onclick = openLock;
 $("lockExit").onclick = closeLock;
@@ -2450,13 +3881,14 @@ document.addEventListener("keydown", e=>{                       // Space = play 
 });
 $("lockPause").onclick = ()=>{
   if(timer.running){ commitFocus(); timer.remaining = Math.max(0, timer.end-Date.now()); timer.running = false; timer.segStart = 0; saveSession(); }
-  else if(timer.remaining<=0) return startTimer(state.focusMin || 25);    // after a finished session: start a new one
-  else { timer.end = Date.now()+timer.remaining; timer.running = true; timer.used = true; timer.segStart = Date.now(); timer.subject = focusSubject(); saveSession(); }
+  else if(timer.remaining<=0){ startTimer(bedCap(state.focusMin || 25)); lockBedNote(); return artEnter(); }    // after a finished session: start a new one (shorter near bedtime)
+  else { timer.end = Date.now()+timer.remaining; timer.running = true; timer.used = true; timer.segStart = Date.now(); timer.subject = focusSubject(); timer.task = (lockTaskNow()||{}).id || null; saveSession(); }
   setPlayLabel(); tickTimer();
+  if(timer.running) artEnter();                                   // Start / Resume: fade into space (if it's on)
 };
 $("lockDone").onclick = async ()=>{
-  const t = topTask(); if(t){ t.done=true; t.doneOn=logical().dk; await save("tasks"); renderAll(); }
-  const n = topTask(); $("lockTask").textContent = n ? "→ "+n.text : "All tasks done.";
+  const t = lockTaskNow(); if(t){ t.done=true; t.doneOn=logical().dk; t.doneAt=logical().mins; noteTime(t); await save("tasks"); renderAll(); }
+  const n = lockTaskNow(); $("lockTask").textContent = n ? "→ "+n.text : "All tasks done.";
 };
 // another Lock In tab (or the background, when time's up) changed the session
 function sessionFromStorage(s){
@@ -2555,7 +3987,9 @@ if(hasChrome && chrome.storage.onChanged) chrome.storage.onChanged.addListener(a
     state[k] = c.newValue; changed = true;
   }
   if(!changed) return;
+  if(ch.uiMode) applyMode();
   if(ch.hole || ch.holeTheme || ch.accent || ch.sceneTint || ch.nstar || ch.space) applyHoleTheme();
+  if(ch.mistakes) await missSync();
   applyClasses(); applyAccent(); applyTheme(); if(ch.bg||ch.wall||ch.wallDim||ch.wallBw) applyBg(); renderAll(); });
 
 // ===== Search bar (cursor is put here on every new tab) =====
@@ -2982,7 +4416,7 @@ $("noteList").addEventListener("click", async e=>{
 //    script. Nothing is downloaded. Restore it from Settings → Sync → Backup.
 // 2) a quiet copy of your weekly schedule in the browser's sync storage, restored by itself if Lock In starts with none
 // 3) "Download a backup file" in Settings, only when you click it
-const BACKUP_SKIP = new Set(["wall","calCache","calFetchedAt","calError","todoCache","todoAt","todoError","gtasks","gtasksAt","gtasksError","doneQueue","doneCatchUp","moveQueue","searchHist","cxItems","cxAt","cxError"]);
+const BACKUP_SKIP = new Set(["calDeleted", "wall","calCache","calFetchedAt","calError","todoCache","todoAt","todoError","gtasks","gtasksAt","gtasksError","doneQueue","doneCatchUp","moveQueue","searchHist","canvasItems","canvasAt","canvasError","scriptV","gtDoneIds","gtMovedAt"]);
 function backupData(){
   const data = {}; for(const k of Object.keys(state)) if(!BACKUP_SKIP.has(k)) data[k] = state[k];
   let v = ""; try{ v = chrome.runtime.getManifest().version; }catch(e){}
@@ -2990,23 +4424,32 @@ function backupData(){
 }
 function hashStr(str){ let h = 5381; for(let i=0;i<str.length;i++) h = (h*33 ^ str.charCodeAt(i)) >>> 0; return h.toString(36); }
 const fmtWhen = t=>new Date(t).toLocaleString(undefined,{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
-function downloadBackup(){
-  const url = URL.createObjectURL(new Blob([JSON.stringify(backupData(), null, 1)], {type:"application/json"}));
+async function downloadBackup(){
+  const url = URL.createObjectURL(new Blob([JSON.stringify(await fullBackup(), null, 1)], {type:"application/json"}));
   const a = document.createElement("a"); a.href = url; a.download = `lockin-backup-${logical().dk}.json`; a.click();
   setTimeout(()=>URL.revokeObjectURL(url), 60e3);
 }
-// send the backup to your Google sync script (POST, since it's too big for a link)
+// Locked's classes, notes and flashcards live next to Lock In's settings, so the full copy takes them too
+async function fullBackup(){
+  const b = backupData();
+  if(hasChrome) b.locked = await new Promise(res=>chrome.storage.local.get(["locked","lockedCourses"], res));
+  return b;
+}
+// send the backup to your Google sync script (POST, since it's too big for a link). Script v3+ also puts the full copy
+// in your Drive (one file a day, the last 14 kept); older scripts only keep the newest one, without Locked's stuff.
 async function cloudSave(){
   if(!state.tasksUrl) return {ok:false, error:"no-google"};
-  const b = backupData(), body = JSON.stringify({action:"saveBackup", data: JSON.stringify(b)});
-  const r = await fetch(state.tasksUrl, {method:"POST", body, headers:{"Content-Type":"text/plain;charset=utf-8"}, redirect:"follow", cache:"no-store"});
+  const b = backupData(), msg = {action:"saveBackup", data: JSON.stringify(b)};
+  if(state.scriptV >= 3){ msg.full = JSON.stringify(await fullBackup()); msg.day = logical().dk; }
+  const r = await fetch(state.tasksUrl, {method:"POST", body:JSON.stringify(msg), headers:{"Content-Type":"text/plain;charset=utf-8"}, redirect:"follow", cache:"no-store"});
   let j = null; try{ j = JSON.parse(await r.text()); }catch(e){}
   if(j && j.ok){
-    try{ localStorage.removeItem("lockin-cloud-hold"); localStorage.setItem("lockin-cloud-at", j.savedAt || Date.now()); localStorage.setItem("lockin-cloud-hash", hashStr(JSON.stringify(b.data))); localStorage.removeItem("lockin-cloud-old"); }catch(e){}
-    return {ok:true};
+    try{ localStorage.removeItem("lockin-cloud-hold"); localStorage.setItem("lockin-cloud-at", j.savedAt || Date.now()); localStorage.setItem("lockin-cloud-hash", hashStr(JSON.stringify(b.data))); localStorage.removeItem("lockin-cloud-old");
+      localStorage.setItem("lockin-cloud-drive", j.drive ? "yes" : j.driveError ? "error" : ""); }catch(e){}
+    return {ok:true, drive:!!j.drive, driveError:j.driveError || ""};
   }
   // an older script doesn't know about backups yet
-  try{ localStorage.setItem("lockin-cloud-old", "1"); }catch(e){}
+  if(!(j && j.error)) try{ localStorage.setItem("lockin-cloud-old", "1"); }catch(e){}
   return {ok:false, error:(j && j.error) || "old-script"};
 }
 // is there anything of yours to keep? (a brand-new Lock In has nothing — never back that up over a real backup)
@@ -3025,7 +4468,7 @@ async function autoBackup(){
       const r = await gtasksCall({action:"getBackup"});
       if(r && r.ok && r.data){
         try{ localStorage.setItem("lockin-cloud-hold", Date.now()); }catch(e){}
-        toast("Found your backup", `Lock In has a backup in Google from ${fmtWhen(r.savedAt)}.`, ()=>applyBackup(JSON.parse(r.data)), "Restore");
+        toast("Found your backup", `Lock In has a backup in Google from ${fmtWhen(r.savedAt)}.`, ()=>restoreFromGoogle(), "Restore");
         return;
       }
     }catch(e){ return; }
@@ -3037,13 +4480,10 @@ async function autoBackup(){
   try{ await cloudSave(); }catch(e){}
   showBackupStatus();
 }
-async function applyBackup(b){
+// Restoring always shows what's in the copy and asks first (openRestore in plus.js), and saves what you have now so it can be undone
+function applyBackup(b){
   if(!b || b.app!=="Lock In" || !b.data) return toast("That backup didn't work", "Try another one.");
-  const when = b.savedAt ? fmtWhen(b.savedAt) : "an earlier backup";
-  if(!confirm(`Restore your Lock In from ${when}?\n\nThis replaces your current schedule, tasks, skills, notes and settings with the ones in the backup.`)) return;
-  const data = {}; for(const k of Object.keys(b.data)) if(k in state && !BACKUP_SKIP.has(k)) data[k] = b.data[k];
-  await new Promise(res=>chrome.storage.local.set(data, res));
-  location.reload();
+  openRestore({one:b});
 }
 async function restoreBackup(file){
   let b; try{ b = JSON.parse(await file.text()); }catch(e){ return toast("That file didn't work", "Pick a lockin-backup .json file."); }
@@ -3051,18 +4491,21 @@ async function restoreBackup(file){
 }
 async function restoreFromGoogle(){
   if(!state.tasksUrl) return toast("Connect Google sync first", "Settings → Sync → Google sync.");
+  toast("Looking for your backups…", "This can take a few seconds.");
   try{
-    const r = await gtasksCall({action:"getBackup"});
+    let days = []; try{ const l = await gtasksCall({action:"listBackups"}); days = (l && l.backups) || []; }catch(e){}      // the last 14 days in Drive
+    if(days.length){ $("toast").classList.remove("show"); return openRestore({days}); }
+    const r = await gtasksCall({action:"getBackup"});                                                                      // else the newest copy in the script
     if(Array.isArray(r.tasks)) return toast("Update your Google script first", "Settings → Sync → Google sync → Copy script, paste it at script.google.com, then Deploy → Manage deployments → ✎ → New version.");
     if(!r.ok || !r.data) return toast("No backup in Google yet", "Lock In saves one once a day, or click Back up now.");
-    applyBackup(JSON.parse(r.data));
+    $("toast").classList.remove("show"); applyBackup(JSON.parse(r.data));
   }catch(e){ toast("Couldn't reach Google", "Check your internet and try again."); }
 }
 // the weekly schedule (and classes) also lives in sync storage, which is small but survives more
 async function backupSchedToSync(){
   try{
     if(!chrome.storage.sync) return;
-    const sched = {templates:state.templates, classes:state.classes, homeBase:state.homeBase, homeDays:state.homeDays, homeOn:state.homeOn, savedAt:Date.now()};
+    const sched = {templates:state.templates, classes:state.classes, classesBase:state.classesBase, routines:state.routines, homeBase:state.homeBase, homeDays:state.homeDays, homeOn:state.homeOn, savedAt:Date.now()};
     if(!Object.keys(state.templates||{}).length) return;          // nothing of yours to keep yet
     await chrome.storage.sync.set({schedBackup: sched});
   }catch(e){}
@@ -3074,6 +4517,8 @@ async function restoreSchedFromSync(){
     if(!b || !b.templates || !Object.keys(b.templates).length) return false;
     state.templates = b.templates; await save("templates");
     if(b.classes && !state.classes){ state.classes = b.classes; await save("classes"); applyClasses(); }
+    if(b.classesBase && !state.classesBase){ state.classesBase = b.classesBase; await save("classesBase"); }
+    if(b.routines && !state.routines){ state.routines = b.routines; await save("routines"); }
     for(const k of ["homeBase","homeDays","homeOn"]) if(b[k]!=null){ state[k] = b[k]; await save(k); }
     renderAll(); toast("Schedule restored", "Lock In found your saved schedule and put it back.");
     return true;
@@ -3082,17 +4527,19 @@ async function restoreSchedFromSync(){
 function showBackupStatus(){
   const el = $("backupStatus"); if(!el) return;
   let at = 0, old = false; try{ at = +localStorage.getItem("lockin-cloud-at") || 0; old = !!localStorage.getItem("lockin-cloud-old"); }catch(e){}
+  let driveOk = false; try{ driveOk = localStorage.getItem("lockin-cloud-drive")==="yes"; }catch(e){}
   el.textContent = !state.tasksUrl ? "Connect Google sync (above) to keep a backup in your Google account."
     : old ? "Update your Google script to turn on Google backups (Google sync → Copy script → New version)."
-    : at ? `Last saved to Google: ${fmtWhen(at)}` : "Not saved to Google yet.";
+    : !at ? "Not saved to Google yet." : `Last saved ${driveOk ? "to your Drive" : "to Google"}: ${fmtWhen(at)}`;
+  driveNote();
   document.querySelectorAll("#autoBackupSeg [data-ab]").forEach(b=>b.classList.toggle("on", (b.dataset.ab==="on") === (state.autoBackup!==false)));
 }
 $("backupNow").onclick = async ()=>{
   $("backupNow").disabled = true;
   let r; try{ r = await cloudSave(); }catch(e){ r = {ok:false, error:"offline"}; }
   $("backupNow").disabled = false; showBackupStatus();
-  toast(r.ok ? "Backed up to Google" : "Couldn't back up to Google",
-    r.ok ? "Restore it anytime from here." : r.error==="no-google" ? "Connect Google sync first, or download a backup file." : r.error==="old-script" ? "Update your Google script first (Google sync → Copy script → New version)." : "Check your internet and try again.");
+  toast(r.ok ? (r.drive ? "Backed up to your Drive" : "Backed up to Google") : "Couldn't back up to Google",
+    r.ok ? (r.driveError ? "Saved, but Google hasn't let the script use your Drive yet. The steps are in this card." : "Restore it anytime from here.") : r.error==="no-google" ? "Connect Google sync first, or download a backup file." : r.error==="old-script" ? "Update your Google script first (Google sync → Copy script → New version)." : "Check your internet and try again.");
 };
 $("restoreGoogle").onclick = restoreFromGoogle;
 $("backupFile").onclick = downloadBackup;
@@ -3257,28 +4704,141 @@ $("homeBase").addEventListener("change", async e=>{
 
 // ===== classes =====
 function applyClasses(){
-  CLASSES = Array.isArray(state.classes) ? state.classes : DEFAULT_CLASSES.map(c=>({...c}));
+  CLASSES = state.noClasses ? [] : Array.isArray(state.classes) ? state.classes : DEFAULT_CLASSES.map(c=>({...c}));
   CATEGORIES = Array.isArray(state.categories) ? state.categories : [];
   refreshSubjects(); refreshEditorSelects();
 }
+// "I'm not in school": no classes at all (for people who work). Your class list is kept, so turning it back off brings it back
+function showNoClasses(){ if(!$("noClasses")) return; $("noClasses").checked = !!state.noClasses; $("clsEditor").classList.toggle("hidden", !!state.noClasses);
+  if($("resetClasses")) $("resetClasses").hidden = !(state.classesBase && state.classesBase.length); }
 function classRow(c){
   const d = document.createElement("div"); d.className = "class-row";
-  d.innerHTML = `<input class="cn" value="${esc(c.name)}" placeholder="Class name">
+  if(c.color) d.dataset.color = c.color;
+  d.innerHTML = `<button class="cc-dot" type="button" title="Pick this class's color" aria-label="Pick this class's color"></button>
+    <input class="cn" value="${esc(c.name)}" placeholder="Class name">
     <select class="cl">${Object.entries(LEVELS).map(([k,v])=>`<option value="${k}" ${k===c.level?"selected":""}>${v}</option>`).join("")}</select>
     <input class="ck" value="${esc(c.keys||"")}" placeholder="e.g. bio, biology">
     <button class="del" title="Remove class">✕</button>`;
-  d.querySelector(".del").onclick = ()=>{ d.remove(); saveClasses(); };
+  d.querySelector(".del").onclick = ()=>{ ccPopClose(); d.remove(); saveClasses(); };
+  d.querySelector(".cc-dot").onclick = e=>{ e.stopPropagation(); ccPopOpen(d); };
   return d;
 }
-function renderClassRows(){ const box=$("classRows"); box.innerHTML=""; CLASSES.forEach(c=>box.appendChild(classRow(c))); }
+// the color dot on each class row: the color it has now (your pick, or the one it gets by its place in the list)
+function paintClassDots(){
+  [...document.querySelectorAll("#classRows .class-row")].forEach((r,i)=>{
+    r.querySelector(".cc-dot").style.setProperty("--cc", r.dataset.color || CLASS_COLORS[i % CLASS_COLORS.length]);
+    r.querySelector(".cc-dot").classList.toggle("auto", !r.dataset.color);
+  });
+}
+// a small glass pop-up to pick a class's color: the 10 Lock In colors, your own color, or "Automatic"
+let ccPop = null, ccRow = null;
+function ccPopClose(){ if(!ccPop) return; ccPop.classList.remove("open"); ccRow = null; }
+function ccPopOpen(row){
+  if(ccRow===row){ ccPopClose(); return; }
+  if(!ccPop){
+    ccPop = document.createElement("div"); ccPop.className = "gp cc-pop"; ccPop.setAttribute("role","dialog");
+    document.body.appendChild(ccPop);
+    ccPop.addEventListener("click", e=>{
+      e.stopPropagation(); if(!ccRow) return;
+      const b = e.target.closest("[data-c]"); if(!b) return;
+      if(b.dataset.c) ccRow.dataset.color = b.dataset.c; else delete ccRow.dataset.color;
+      paintClassDots(); ccMark(); saveClasses();
+    });
+    ccPop.addEventListener("input", e=>{ if(!ccRow || e.target.type!=="color") return; ccRow.dataset.color = e.target.value; paintClassDots(); ccMark(); });
+    ccPop.addEventListener("change", e=>{ if(e.target.type==="color") saveClasses(); });
+    document.addEventListener("click", e=>{ if(ccRow && !ccPop.contains(e.target)) ccPopClose(); });
+    document.addEventListener("keydown", e=>{ if(e.key==="Escape" && ccRow){ e.stopPropagation(); ccPopClose(); } }, true);
+    document.addEventListener("scroll", e=>{ if(ccRow && !ccPop.contains(e.target)) ccPopClose(); }, true);
+  }
+  ccRow = row;
+  const name = row.querySelector(".cn").value.trim() || "this class";
+  ccPop.innerHTML = `<div class="cc-head">Color for <b>${esc(name)}</b></div>
+    <div class="cc-grid">${CLASS_COLORS.map(c=>`<button type="button" data-c="${c}" style="--cc:${c}" title="${c}"></button>`).join("")}</div>
+    <div class="cc-foot"><label class="cc-own" title="Pick any color"><input type="color"><span>Your own</span></label>
+      <button type="button" class="cc-auto" data-c="">Automatic</button></div>`;
+  ccMark();
+  const r = row.querySelector(".cc-dot").getBoundingClientRect();
+  ccPop.style.left = Math.min(Math.max(8, r.left - 6), innerWidth - 236) + "px";
+  const top = r.bottom + 6; ccPop.style.top = (top + 150 > innerHeight && r.top > 160 ? r.top - 156 : top) + "px";
+  requestAnimationFrame(()=>ccPop.classList.add("open"));
+}
+function ccMark(){
+  if(!ccPop || !ccRow) return;
+  const cur = (ccRow.dataset.color||"").toLowerCase();
+  ccPop.querySelectorAll(".cc-grid [data-c]").forEach(b=>b.classList.toggle("on", b.dataset.c===cur));
+  ccPop.querySelector(".cc-auto").classList.toggle("on", !cur);
+  const own = ccPop.querySelector(".cc-own");
+  own.classList.toggle("on", !!cur && !CLASS_COLORS.includes(cur));
+  own.querySelector("input").value = /^#[0-9a-f]{6}$/.test(cur) ? cur : (getComputedStyle(ccRow.querySelector(".cc-dot")).getPropertyValue("--cc").trim() || "#60a5fa");
+  own.style.setProperty("--cc", own.classList.contains("on") ? cur : "transparent");
+}
+function renderClassRows(){ ccPopClose(); const box=$("classRows"); box.innerHTML=""; CLASSES.forEach(c=>box.appendChild(classRow(c))); paintClassDots(); }
 async function saveClasses(){
   state.classes = [...document.querySelectorAll("#classRows .class-row")].map(r=>({
-    name:r.querySelector(".cn").value.trim(), level:r.querySelector(".cl").value, keys:r.querySelector(".ck").value.trim()
+    name:r.querySelector(".cn").value.trim(), level:r.querySelector(".cl").value, keys:r.querySelector(".ck").value.trim(),
+    ...(r.dataset.color ? {color:r.dataset.color} : {})
   })).filter(c=>c.name);
+  paintClassDots();
   await save("classes"); applyClasses(); renderAll();
 }
 $("classRows").addEventListener("change", saveClasses);
-$("addClass").onclick = ()=>{ const r = classRow({name:"", level:"minor", keys:""}); $("classRows").appendChild(r); r.querySelector(".cn").focus(); };
+// Settings → Planner → Checklist blocks: make lists (name + things), saved as you type
+function routineCard(r){
+  const d = document.createElement("div"); d.className = "rt-card"; d.dataset.id = r.id; d.dataset.name = r.name;
+  const it = x=>`<div class="rt-it"><span class="rt-dot"></span><input class="rt-iv" value="${esc(x)}" placeholder="e.g. Read 20 pages"><button class="del" title="Remove">✕</button></div>`;
+  d.innerHTML = `<div class="rt-top">${ic("list")}<input class="rt-name" value="${esc(r.name)}" placeholder="Name, e.g. Daily routine"><button class="del rt-delall" title="Delete this list">✕</button></div>
+    <div class="rt-its">${r.items.map(it).join("")}</div>
+    <button class="ghost mini rt-addit">+ Add a thing</button>`;
+  d._it = it;
+  return d;
+}
+function renderRoutineRows(){ const box = $("rtRows"); if(!box) return; box.innerHTML = ""; routines().forEach(r=>box.appendChild(routineCard(r))); }
+// change every saved block that uses a list (rename its label, or turn it back into a normal block once it's deleted)
+function fixRoutineBlocks(id, fn){
+  const fix = list=> Array.isArray(list) ? list.map(b=> b.subj==="routine:"+id ? fn({...b}) : b) : list;
+  for(const d of Object.keys(state.templates||{})) state.templates[d] = fix(state.templates[d]);
+  for(const k of Object.keys(state.dayPlans||{})) state.dayPlans[k] = fix(state.dayPlans[k]);
+  save("templates"); save("dayPlans");
+}
+async function saveRoutines(){
+  const cards = [...document.querySelectorAll("#rtRows .rt-card")];
+  state.routines = cards.map(c=>{
+    const name = c.querySelector(".rt-name").value.trim() || "My list";
+    if(c.dataset.name && c.dataset.name!==name){ const old = c.dataset.name; fixRoutineBlocks(c.dataset.id, b=>{ if(b.what===old) b.what = name; return b; }); }
+    c.dataset.name = name;
+    return {id:c.dataset.id, name, items:[...new Set([...c.querySelectorAll(".rt-iv")].map(i=>i.value.trim()).filter(Boolean))]};
+  });
+  await save("routines"); backupSchedToSync(); renderAll();
+}
+if($("rtRows")){
+  $("rtRows").addEventListener("change", saveRoutines);
+  $("rtRows").addEventListener("keydown", e=>{ if(e.key==="Enter" && e.target.matches(".rt-iv")){ e.preventDefault(); e.target.closest(".rt-card").querySelector(".rt-addit").click(); } });
+  $("rtRows").addEventListener("click", e=>{
+    const card = e.target.closest(".rt-card"); if(!card) return;
+    if(e.target.closest(".rt-addit")){ const w = document.createElement("div"); w.innerHTML = card._it(""); const row = w.firstElementChild; card.querySelector(".rt-its").appendChild(row); row.querySelector("input").focus(); return; }
+    if(e.target.closest(".rt-delall")){
+      const id = card.dataset.id, name = card.dataset.name;
+      card.remove(); fixRoutineBlocks(id, b=>({...b, subj:"Other"})); saveRoutines();
+      toast(`Deleted “${esc(name)}”`, "Its blocks in your schedule are normal blocks now.");
+      return;
+    }
+    const del = e.target.closest(".rt-it .del"); if(del){ del.closest(".rt-it").remove(); saveRoutines(); }
+  });
+  $("addRoutine").onclick = ()=>{ const c = routineCard({id:"r"+Date.now().toString(36), name:"", items:[""]}); $("rtRows").appendChild(c); c.querySelector(".rt-name").focus(); };
+}
+$("addClass").onclick = ()=>{ const r = classRow({name:"", level:"minor", keys:""}); $("classRows").appendChild(r); paintClassDots(); r.querySelector(".cn").focus(); };
+// "original" classes = the list Reset goes back to. Shows up once you've pressed it: "Save as new classes" makes your edited list the new original (new semester)
+const clsCopy = list=>(list||[]).map(c=>({...c}));
+$("resetClasses").onclick = async ()=>{ state.classes = state.classesBase && state.classesBase.length ? clsCopy(state.classesBase) : null; await save("classes"); applyClasses(); renderClassRows(); renderAll(); backupSchedToSync(); };
+if($("noClasses")) $("noClasses").addEventListener("change", async e=>{
+  state.noClasses = e.target.checked; await save("noClasses"); applyClasses(); showNoClasses(); renderClassRows(); renderAll();
+});
+if($("saveClassesBase")) $("saveClassesBase").onclick = async ()=>{
+  await saveClasses();                                            // catch a box you're still typing in
+  const before = state.classesBase;
+  state.classesBase = clsCopy(CLASSES); await save("classesBase"); backupSchedToSync(); showNoClasses();
+  toast("Saved as your new classes", "Reset now goes back to this list.", async ()=>{ state.classesBase = before; await save("classesBase"); backupSchedToSync(); showNoClasses(); });
+};
 // Block types (your own entries for the schedule dropdown)
 function catRow(c){
   const d = document.createElement("div"); d.className = "cat-row";
@@ -3305,7 +4865,7 @@ $("suggestSeg").addEventListener("click", async e=>{
 });
 function updateHistCount(){ const n = (state.searchHist||[]).length; $("histCount").textContent = n ? `${n} saved` : "Empty"; }
 $("clearHist").onclick = async ()=>{ state.searchHist = []; await save("searchHist"); updateHistCount(); closeHist(); };
-function openSettings(section){ if(typeof SettingsUI==="undefined"){ loadExtras().then(()=>openSettings(section)); return; } SettingsUI.build(); applyHoleTheme(); applyShortcutNote(); updateHistCount(); applySuggestToggle(); applyBg(); applyTheme(); applyBlockSettings(); applyHomeSettings(); showBackupStatus(); renderClassRows(); renderCatRows(); renderLayoutEd(); applyFavicon(); showMailState(); if(typeof StudyFiles!=="undefined") StudyFiles.showState(); if(typeof LockInFontsUI!=="undefined") LockInFontsUI.open(); $("todoUrl").value = state.todoUrl; $("tasksUrl").value = state.tasksUrl; $("icalUrls").value = state.icalUrls.join("\n"); $("settingsMsg").textContent=""; $("settings").classList.remove("hidden");
+function openSettings(section){ if(typeof SettingsUI==="undefined"){ loadExtras().then(()=>openSettings(section)); return; } SettingsUI.build(); SettingsUI.mode(); applyHoleTheme(); applyShortcutNote(); updateHistCount(); applySuggestToggle(); applyBg(); applyTheme(); applyBlockSettings(); renderBlockList(); applyArtSettings(); applyHomeSettings(); applyBalanceSettings(); applySrSettings(); applyAutoSettings(); applyBreakSettings(); applyPlusSettings(); applyEasySettings(); showBackupStatus(); renderClassRows(); renderCatRows(); showNoClasses(); renderRoutineRows(); renderLayoutEd(); applyFavicon(); showMailState(); showCanvasState(); if(typeof StudyFiles!=="undefined") StudyFiles.showState(); if(typeof LockInFontsUI!=="undefined") LockInFontsUI.open(); $("todoUrl").value = state.todoUrl; $("tasksUrl").value = state.tasksUrl; $("icalUrls").value = state.icalUrls.join("\n"); $("settingsMsg").textContent=""; $("settings").classList.remove("hidden");
   if(typeof section==="string" && $(section)){                     // jump straight to one setting
     const el = $(section); if(typeof SettingsUI!=="undefined") SettingsUI.reveal(el);
     requestAnimationFrame(()=>{ (el.closest(".set-card") || el).scrollIntoView({block:"start"}); if(el.matches("input,textarea")) el.focus({preventScroll:true}); }); } }
@@ -3340,10 +4900,12 @@ $("saveSettings").onclick = async ()=>{
   await save("todoUrl"); await save("tasksUrl"); await save("icalUrls");
   if(tu && !state.tasksUrl){ $("settingsMsg").textContent = "That doesn't look like an Apps Script Web app link (script.google.com/macros/s/…/exec)."; return; }
   $("settingsMsg").textContent = "Syncing…";
-  await Promise.all([syncTodo(true), syncTasks(true), syncCalendar(true), state.mailOn ? fetchMail(true) : null]);
+  await Promise.all([syncTodo(true), syncTasks(true), syncCalendar(true), state.mailOn ? fetchMail(true) : null, syncCanvas(true)]);
   const errs = [state.todoError && "To-do calendar: "+state.todoError, state.gtasksError && "Google Tasks: "+state.gtasksError, state.calError,
-    state.mailOn && state.mailError && "Email: "+mailErrText().replace(/<[^>]+>/g,"")].filter(Boolean);
-  const got = [state.tasksUrl && !state.gtasksError && state.gtasks && `${state.gtasks.length} Google Tasks`, state.mailOn && !state.mailError && state.mail && `${state.mail.items.length} emails`].filter(Boolean);
+    state.mailOn && state.mailError && "Email: "+mailErrText().replace(/<[^>]+>/g,""),
+    state.canvasOn && state.canvasError && "Canvas: "+canvasErrText(state.canvasError)].filter(Boolean);
+  const got = [state.tasksUrl && !state.gtasksError && state.gtasks && `${state.gtasks.length} Google Tasks`, state.mailOn && !state.mailError && state.mail && `${state.mail.items.length} emails`,
+    state.canvasOn && !state.canvasError && state.canvasAt && `${(state.canvasItems||[]).filter(t=>!canvasSkipped(t.cls)).length} Canvas assignments`].filter(Boolean);
   $("settingsMsg").textContent = errs.length ? "Problem: "+errs.join("; ") : "Connected ✓" + (got.length ? " Got " + got.join(" and ") + "." : "");
 };
 
@@ -3431,7 +4993,24 @@ $("remList").addEventListener("click", async e=>{
   }
 });
 // clicking a flag in the Schedule checks it off
-$("schedule").addEventListener("click", e=>{ const li = e.target.closest("li.rem-line[data-id]"); if(li) toggleRem(li.dataset.id); });
+$("schedule").addEventListener("click", e=>{ const li = e.target.closest("li.rem-line[data-id]"); if(li) toggleRem(li.dataset.id);
+  if(schedOff) return;                                          // a day ahead: just a look, nothing to check off yet
+  const rl = e.target.closest("li.routine[data-rt]"), r = rl && routines().find(x=>x.id===rl.dataset.rt); if(!r) return;
+  const chk = e.target.closest(".rt-chk");
+  if(chk){ checkRoutineRow(r, +chk.dataset.i); return; }            // the check button right on the block
+  if($("taskPop") && $("taskPop").dataset.rt) closeTaskPop(true);
+  if(rtOpen.has(r.id)) rtOpen.delete(r.id); else rtOpen.add(r.id);   // click the block: its things show (or hide again)
+  renderSchedule(); });
+async function checkRoutineRow(r, i){
+  const dk = logical().dk, item = r.items[i]; if(item==null) return;
+  const on = await toggleRoutineItem(r, item, dk);
+  const pop = $("taskPop");                                       // the pop-up, if it's open, follows along
+  if(pop && pop.dataset.rt===r.id){ const cb = pop.querySelector(`input[data-i="${i}"]`); if(cb){ cb.checked = on; cb.closest(".rt-item").classList.toggle("done", on); }
+    const l = routineLeft(r, dk).length, c = pop.querySelector(".rt-count"); if(c) c.textContent = l ? `${r.items.length - l} of ${r.items.length} done` : "All done today"; }
+  renderSchedule(); renderNow();
+  if(on && !routineLeft(r, dk).length) toast(`${esc(r.name)}: all done`, "Nice. It resets tomorrow.");
+}
+$("schedule").addEventListener("scroll", ()=>{ const p = $("taskPop"); if(p && p.dataset.rt){ const r = p._anchor.getBoundingClientRect(), u = $("schedule").getBoundingClientRect(); if(r.bottom < u.top || r.top > u.bottom) closeTaskPop(); else placeTaskPop(p); } }, {passive:true});
 // ===== drag schedule rows to move them (top half of a row = start then, bottom half = start right after it) =====
 let schedDrag = null;
 const schedDrop = ()=>document.querySelectorAll("#schedule .drop-top, #schedule .drop-bot").forEach(x=>x.classList.remove("drop-top","drop-bot"));
@@ -3486,7 +5065,7 @@ async function moveSched(k, at){
   if(t.from===at && t.date===dk) return;
   const len = t.from!=null ? t.to-t.from : 30;
   const snap = state.tasks.filter(x=>x.date===dk || x===t).map(x=>({x, from:x.from, to:x.to, date:x.date}));
-  t.date = dk; t.from = at; t.to = at + len;
+  t.date = dk; t.from = at; t.to = at + len; t.timeSet = true;          // you put it here: it stays put
   // anything timed that it now lands on gets pushed back right after it (and so on down the line)
   let end = t.to;
   for(const x of state.tasks.filter(x=>x!==t && x.date===dk && x.from!=null && !x.done && x.to>t.from).sort((a,c)=>a.from-c.from)){
@@ -3656,6 +5235,37 @@ function renderFocus(){
     : `<div class="muted small">Hit <b>Lock in</b> to start a focus session. Your minutes show up here.</div>`;
 }
 
+// ===== Settings: Bedtime and balance =====
+const CAP_STEPS = [60,90,120,150,180,210,240,300];
+function applyBalanceSettings(){
+  if(!$("balSeg")) return;
+  document.querySelectorAll("#balSeg [data-bal]").forEach(b=>b.classList.toggle("on", (b.dataset.bal==="on") === balanceOn()));
+  $("balOpts").style.display = balanceOn() ? "" : "none";
+  $("bedTime").value = minToHHMM(state.bedtime ?? BED_DEFAULT);
+  const cap = state.studyCap || CAP_DEFAULT;
+  $("capSel").innerHTML = CAP_STEPS.map(m=>`<option value="${m}" ${m===cap?"selected":""}>${durTxt(m)}</option>`).join("");
+  const eff = capFor();
+  $("balNote").innerHTML = !balanceOn() ? "" : `Goal: study done by <b>${fmt(studyEnd())}</b> (${WIND_DOWN} min before bed). Lock In plans to finish before then, but if something has to get done it can still go later (up to ${fmt(lateEnd())}).` +
+    (breakOn(logical().dk) ? ` You're on a break right now, so it plans <b>${durTxt(eff)}</b> a day at most.` : eff < cap ? ` You've had ${state.balanceHeavy||"a few"} heavy days lately (work left over or late nights), so for now Lock In plans <b>${durTxt(eff)}</b> a day instead of ${durTxt(cap)} and starts test prep a day earlier. It goes back up after an easier week.` : "");
+}
+// ===== Settings: Spaced review =====
+function applySrSettings(){
+  if(!$("srSeg")) return;
+  const on = state.srOn!==false, n = (state.reviews||[]).length;
+  document.querySelectorAll("#srSeg [data-sr]").forEach(b=>b.classList.toggle("on", (b.dataset.sr==="on") === on));
+  $("srNote").innerHTML = on ? `Things you studied come back for quick 15-minute reviews: the next day, then 2, 4, 7, 14 and 30 days apart. Due ones go straight onto your tasks, and Locked flashcards that are due show up too. Tests you finish come back in 1 week, 2 weeks and a month so you still know it for the final.${n ? ` <b>${n}</b> topic${n>1?"s":""} in it right now (see Suggestions).` : ""}`
+    : "Off: nothing comes back on its own. You can still tap the review arrow on a task, and reviews stay in Suggestions.";
+}
+$("srSeg") && $("srSeg").addEventListener("click", async e=>{ const b = e.target.closest("[data-sr]"); if(!b) return; state.srOn = b.dataset.sr==="on"; await save("srOn"); applySrSettings(); renderAll(); });
+function applyAutoSettings(){ document.querySelectorAll("#autoSeg [data-auto]").forEach(b=>b.classList.toggle("on", (b.dataset.auto==="on") === autoSchedOn())); }
+document.addEventListener("click", async e=>{ const b = e.target.closest("#autoSeg [data-auto]"); if(!b) return; state.autoSched = b.dataset.auto==="on"; await save("autoSched"); applyAutoSettings(); renderAll(); });
+function applyBreakSettings(){ document.querySelectorAll("#brkSeg [data-brk]").forEach(b=>b.classList.toggle("on", (b.dataset.brk==="on") === breaksOn())); }
+document.addEventListener("click", async e=>{ const b = e.target.closest("#brkSeg [data-brk]"); if(!b) return; state.autoBreaks = b.dataset.brk==="on"; await save("autoBreaks"); applyBreakSettings(); renderAll(); });
+$("balSeg") && $("balSeg").addEventListener("click", async e=>{ const b = e.target.closest("[data-bal]"); if(!b) return; state.balanceOn = b.dataset.bal==="on"; await save("balanceOn"); applyBalanceSettings(); renderAll(); });
+$("bedTime") && $("bedTime").addEventListener("change", async e=>{ if(!e.target.value) return; state.bedtime = hhmmToMin(e.target.value); await save("bedtime");
+  if(fixPrepTimes()) await save("tasks"); applyBalanceSettings(); renderAll(); });
+$("capSel") && $("capSel").addEventListener("change", async e=>{ state.studyCap = +e.target.value; await save("studyCap"); applyBalanceSettings(); renderAll(); });
+
 // ===== Settings: During Lock in =====
 async function applyBlockSettings(){
   document.querySelectorAll("#blockSeg [data-b]").forEach(b=>b.classList.toggle("on", (b.dataset.b==="on") === !!state.blockSite));
@@ -3672,6 +5282,27 @@ $("blockSeg").addEventListener("click", async e=>{ const b = e.target.closest("[
   }
   state.blockSite = b.dataset.b==="on"; await save("blockSite"); if(!state.blockSite) sendBg({type:"focusStop"}); applyBlockSettings(); });
 
+// Your own block list. The background script does the blocking (siteSession).
+function cleanSite(text){                                          // "https://www.reddit.com/r/x" → "reddit.com"
+  text = String(text||"").trim(); if(!text || /\s/.test(text)) return "";
+  try{ const u = new URL(/^[a-z]+:\/\//i.test(text) ? text : "https://"+text), h = u.hostname.replace(/^www\./, "").replace(/\.$/, "");
+    return /^https?:$/.test(u.protocol) && /^([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/.test(h) ? h : ""; }catch(e){ return ""; }
+}
+function renderBlockList(){
+  $("siteRows").innerHTML = state.blockList.map((h,i)=>`<span class="site-chip">${esc(h)}<button type="button" data-unblock="${i}" aria-label="Take ${esc(h)} off the list" title="Take off the list">${ic("x")}</button></span>`).join("");
+  $("siteRows").hidden = !state.blockList.length;
+}
+$("siteForm").addEventListener("submit", async e=>{ e.preventDefault();
+  const h = cleanSite($("siteIn").value);
+  if(!h){ $("siteNote").textContent = "That doesn't look like a website. Try something like reddit.com."; return; }
+  if(state.blockList.some(x=>h===x || h.endsWith("."+x))) $("siteNote").textContent = `${h} is already blocked.`;
+  else { state.blockList = [...state.blockList.filter(x=>!x.endsWith("."+h)), h]; await save("blockList"); $("siteNote").textContent = `${h} is blocked whenever you're locked in.`; }
+  $("siteIn").value = ""; renderBlockList();
+});
+$("siteRows").addEventListener("click", async e=>{ const b = e.target.closest("[data-unblock]"); if(!b) return;
+  state.blockList = state.blockList.filter((_,i)=>i!==+b.dataset.unblock); await save("blockList"); $("siteNote").textContent = ""; renderBlockList(); });
+
+
 // ===== Sync once for all tabs: a short shared "lease" so two Lock In tabs never fetch the same thing at once =====
 const TAB_ID = Math.random().toString(36).slice(2);
 let staleTab = false;
@@ -3681,7 +5312,7 @@ async function syncAll(){
     if(lease && lease.tab!==TAB_ID && lease.until > Date.now()) return;   // another tab is syncing right now
     await store.set("syncLease", {tab:TAB_ID, until:Date.now()+45e3});
   }
-  try{ await Promise.allSettled([syncTodo(false), syncTasks(false), syncCalendar(false), syncDueItems()]); await catchUpDone(); await flushDone(); await flushMoves(); }
+  try{ await Promise.allSettled([syncTodo(false), syncTasks(false), syncCalendar(false), syncDueItems(), syncCanvas(false)]); await catchUpDone(); await flushDone(); await flushMoves(); }
   finally{ if(hasChrome) store.set("syncLease", {tab:TAB_ID, until:0}); }
 }
 
@@ -3690,9 +5321,9 @@ async function syncAll(){
 let extrasP = null;
 function loadExtras(){
   if(extrasP) return extrasP;
-  extrasP = Promise.all(["orbit.js","scene.js","settings-art.js","settings-ui.js","fonts-ui.js","guide.js","gtasks-script.js"].map(src=>new Promise(res=>{
+  extrasP = Promise.all(["apply.js","orbit.js","scene.js","settings-art.js","settings-ui.js","fonts-ui.js","guide.js","gtasks-script.js","phone.js"].map(src=>new Promise(res=>{
     const s = document.createElement("script"); s.src = src; s.async = false; s.onload = s.onerror = res; document.head.appendChild(s);
-  }))).then(()=>{ applyHoleTheme(); });
+  }))).then(()=>{ applyHoleTheme(); if(typeof Apply!=="undefined") renderAll(); });   // renderAll: first steps and study tasks can now say how for your class
   return extrasP;
 }
 
@@ -3728,7 +5359,7 @@ function openLocked(q){
 let lockedSnap = "";
 function syncLockedTests(tests){
   if(!hasChrome) return;
-  const snap = tests.map(e=>({uid:e.uid, name:e.name, dk:e.dk, days:e.days, kind:kindFor(e).kind, topics:(prepPlan(e.uid)||{}).topics||"", cls:detectSubject(e.title||e.name),
+  const snap = tests.map(e=>({uid:e.uid, name:e.name, dk:e.dk, days:e.days, kind:kindParts(kindFor(e).kind)[0] || "general", topics:(prepPlan(e.uid)||{}).topics||"", cls:detectSubject(e.title||e.name),
     plan:state.tasks.filter(t=>t.prepFor===e.uid).sort((a,b)=>a.date<b.date?-1:1).map(t=>({id:t.id, date:t.date, tech:t.prepTech||"custom", len:t.from!=null ? t.to-t.from : 30, done:!!t.done, text:t.text}))}));
   const j = JSON.stringify(snap); if(j===lockedSnap) return; lockedSnap = j; store.set("lockedTests", snap);
   store.set("lockedClasses", CLASSES.map(c=>({name:c.name, keys:c.keys||"", level:c.level||""})));   // Locked → Classes lists these
@@ -3751,8 +5382,9 @@ async function processLocked(){
     await store.set("lockedQueue", []);
     state.tasks = (await store.get("tasks")) || state.tasks;
     const done = [];
-    for(const c of q){ const t = state.tasks.find(x=>x.id===c.task); if(!t || t.done) continue;
-      t.done = true; t.doneOn = logical().dk; done.push(t.text);
+    if(q.some(c=>c.min)){ state.timeSpent = (await store.get("timeSpent")) || {}; for(const c of q) if(c.min) state.timeSpent[c.task] = (state.timeSpent[c.task]||0) + c.min; await save("timeSpent"); if(easySettle()) await save("tasks"); }
+    for(const c of q){ if(c.min) continue; const t = state.tasks.find(x=>x.id===c.task); if(!t || t.done) continue;
+      t.done = true; t.doneOn = logical().dk; noteTime(t); done.push(t.text);
       if(t.recoUid) await finishSuggestion(t.recoUid);
       syncTaskDone(t).catch(()=>{}); }
     if(done.length){ await save("tasks"); renderAll(); toast(`Done in Locked: ${esc(done[0])}`, done.length>1 ? `and ${done.length-1} more` : "Ticked off"); }
@@ -4169,6 +5801,152 @@ document.addEventListener("change", async e=>{
   showMailState(); renderMail();
 });
 
+// ===== Canvas assignments (Settings → Sync → Google sync → "Also bring in my Canvas assignments") =====
+// Your Google script reads Canvas's calendar feed and hands back each assignment: title, class tag, due date, notes, link.
+// They show up in Coming up / the calendar / Suggestions like anything else due. ✓ Done is kept here (Canvas can't be changed).
+function canvasNameMap(){ return state.canvasNames || {}; }
+function canvasClass(raw){ if(!raw) return ""; const m = canvasNameMap(); return m[raw] || m[String(raw).trim()] || raw; }
+const canvasSkipped = (raw)=> /^(skip|hide|none|-)$/i.test(canvasClass(raw));
+// short Canvas names that don't share a word with your class (CSP = computer science) → words your class might use
+const CANVAS_ALIASES = [[/^(csp|cs|apcsp|compsci|computerscience)/, ["computer", "software", "programming", "coding", "csp"]]];
+// which of your Lock In classes a Canvas class is (by its name or keywords, either way round), else "Other"
+function canvasSubject(raw){
+  const norm = (s)=> String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+  const keysOf = (c)=> [c.name, c.name.replace(/^ap\s+/i,""), ...(c.keys||"").split(",")].map(norm).filter(k=>k.length>=3);
+  for(const name of [canvasClass(raw), raw]){
+    const n = norm(name); if(n.length < 3) continue;
+    for(const c of CLASSES) if(keysOf(c).some(k=>n.includes(k) || k.startsWith(n))) return c.name;
+  }
+  for(const name of [canvasClass(raw), raw]){
+    const al = CANVAS_ALIASES.find(([rx])=>rx.test(norm(name))); if(!al) continue;
+    for(const c of CLASSES) if(keysOf(c).some(k=>al[1].some(w=>k.includes(w)))) return c.name;
+  }
+  return "Other";
+}
+function canvasHints(){
+  const canvasHintMemo = canvasHints.m || (canvasHints.m = {sig:null, map:new Map()});    // on the function, so it works even before this line has run
+  if(!state.canvasOn || !(state.canvasItems||[]).length) return canvasHintMemo.map.size ? (canvasHintMemo.map = new Map()) : canvasHintMemo.map;
+  const sig = refId(state.canvasItems)+"|"+refId(state.canvasNames)+"|"+refId(CLASSES)+"|"+CLASSES.length;
+  if(canvasHintMemo.sig!==sig){
+    const m = new Map();
+    for(const t of state.canvasItems){ if(canvasSkipped(t.cls)) continue; const sub = canvasSubject(t.cls); if(sub!=="Other") m.set(cleanTitle(t.title).toLowerCase(), sub); }
+    canvasHintMemo.sig = sig; canvasHintMemo.map = m;
+  }
+  return canvasHintMemo.map;
+}
+function canvasErrText(m){
+  return m==="bad-url" ? "That doesn't look like a Canvas calendar feed link. In Canvas: Calendar → Calendar Feed (bottom right) → copy the link."
+    : m==="canvas-link" ? "Canvas didn't accept that feed link. Copy it again from Canvas → Calendar → Calendar Feed."
+    : /UrlFetch|permission|authoriz/i.test(m) ? "Google needs your OK for the script to reach Canvas: open your script, run it once, and press Allow."
+    : scriptErrText(m);
+}
+let canvasBusy = false;
+async function syncCanvas(force){
+  if(!state.canvasOn || !state.canvasUrl || !state.tasksUrl || canvasBusy) return;
+  if(!force && Date.now()-state.canvasAt < 30*60e3) return;           // Canvas's feed doesn't change minute to minute
+  canvasBusy = true;
+  try{
+    const toTasks = gtMode() && state.canvasToTasks !== false;
+    const j = await askScript({action:"getCanvas", url:state.canvasUrl, toTasks});
+    const had = new Set((state.canvasItems||[]).filter(t=>t.task).map(t=>t.task.id));
+    state.canvasItems = j.items || []; state.canvasAt = Date.now(); state.canvasError = "";
+    if(!toTasks) for(const t of state.canvasItems) delete t.task;
+    await save("canvasItems"); await save("canvasAt");
+    if(state.canvasItems.some(t=>t.task && !had.has(t.task.id))) setTimeout(()=>syncTasks(true), 2000);   // new ones in Google Tasks: pick them up
+  }catch(e){ state.canvasError = e.message || "error"; }
+  canvasBusy = false;
+  await save("canvasError"); renderAll(); showCanvasState();
+}
+function canvasNamesText(){ return Object.entries(canvasNameMap()).map(([k,v])=>`${k} = ${v}`).join("\n"); }
+function showGtState(){
+  if(typeof Phone!=="undefined") Phone.show();
+  const st = $("gtState"); if(!st) return;
+  $("gtToday").checked = state.gtToday !== false;
+  const on = gtMode();
+  st.textContent = on ? "on" : state.tasksUrl ? "update script" : ""; st.className = "pill " + (on ? "ok" : ""); st.hidden = !state.tasksUrl;
+  $("gtMsg").innerHTML = !state.tasksUrl ? "Set up Google sync first (paste your Web app URL and press Save & sync)."
+    : !on ? "Your Google script is the old one, so Lock In still uses the To-do calendar. Copy the script above, paste it over the old one, then <b>Deploy → Manage deployments → ✎ → New version → Deploy</b>."
+    : state.gtasksError ? "Google Tasks sync issue: " + esc(state.gtasksError)
+    : state.gtasksAt ? `Using Google Tasks ✓ ${(state.gtasks||[]).length} open · checked ${mailAgo(state.gtasksAt)}.` : "";
+  if($("todoNote")) $("todoNote").hidden = !on;
+  if($("canvasToTasks")) $("canvasToTasks").checked = state.canvasToTasks !== false;
+}
+function showCanvasState(){
+  showGtState();
+  const st = $("canvasState"); if(!st) return;
+  const bad = state.canvasOn && state.canvasError;
+  st.textContent = state.canvasOn ? (bad ? "needs a fix" : "on") : ""; st.className = "pill " + (state.canvasOn && !bad ? "ok" : ""); st.hidden = !state.canvasOn;
+  $("canvasOn").checked = !!state.canvasOn; $("canvasOpts").hidden = !state.canvasOn;
+  if(document.activeElement!==$("canvasUrl")) $("canvasUrl").value = state.canvasUrl || "";
+  if(document.activeElement!==$("canvasNames")) $("canvasNames").value = canvasNamesText();
+  const msg = $("canvasMsg");
+  if(!state.canvasOn) msg.textContent = "";
+  else if(!state.tasksUrl) msg.textContent = "Set up Google sync first (paste your Web app URL and press Save & sync).";
+  else if(state.canvasError) msg.textContent = canvasErrText(state.canvasError);
+  else if(state.canvasAt){ const its = (state.canvasItems||[]).filter(t=>!canvasSkipped(t.cls)), n = its.length, cls = new Set(its.map(t=>canvasClass(t.cls)).filter(Boolean));
+    msg.textContent = `Connected ✓ ${n} assignment${n===1?"":"s"} from ${cls.size} class${cls.size===1?"":"es"} · checked ${mailAgo(state.canvasAt)}.`; }
+  else msg.textContent = "";
+}
+document.addEventListener("change", async e=>{
+  const id = e.target && e.target.id;
+  if(id==="gtToday"){ state.gtToday = e.target.checked; await save("gtToday"); showGtState(); if(state.gtToday) await syncTasks(true); }
+  if(id==="canvasToTasks"){ state.canvasToTasks = e.target.checked; await save("canvasToTasks"); if(state.canvasOn){ $("canvasMsg").textContent = "Checking Canvas…"; await syncCanvas(true); } }
+  if(id==="canvasOn"){
+    state.canvasOn = e.target.checked; await save("canvasOn");
+    if(!state.canvasOn){ state.canvasItems = []; state.canvasAt = 0; state.canvasError = ""; await save("canvasItems"); await save("canvasAt"); await save("canvasError"); renderAll(); showCanvasState(); $("canvasMsg").textContent = "Canvas is off. Its assignments are gone from Lock In."; return; }
+    showCanvasState(); $("canvasMsg").textContent = "Checking Canvas…"; await syncCanvas(true);
+  }
+  if(id==="canvasUrl"){
+    const v = e.target.value.trim();
+    if(v && !/^https:\/\/[^\/\s]+\/feeds\/calendars\/[^\/\s]+\.ics/.test(v)){ $("canvasMsg").textContent = canvasErrText("bad-url"); return; }
+    state.canvasUrl = v; await save("canvasUrl"); if(v){ $("canvasMsg").textContent = "Checking Canvas…"; await syncCanvas(true); } else showCanvasState();
+  }
+  if(id==="canvasNames"){
+    const m = {};
+    for(const line of e.target.value.split(/\n/)){ const i = line.lastIndexOf("="); if(i<1) continue; const k = line.slice(0,i).trim(), v = line.slice(i+1).trim(); if(k && v) m[k] = v; }
+    state.canvasNames = m; await save("canvasNames"); renderAll(); showCanvasState();
+  }
+});
+document.addEventListener("click", e=>{ if(e.target.closest && e.target.closest("#canvasCheck")){ $("canvasMsg").textContent = "Checking Canvas…"; syncCanvas(true); } });
+
+// ===== Asking your Google script for things that need the private key (Canvas, your phone) =====
+async function askScript(body){
+  if(!state.tasksUrl) throw new Error("no-sync");
+  if(!state.mailKey) throw new Error("no-key");
+  const r = await fetch(state.tasksUrl, {method:"POST", body:JSON.stringify({...body, key:state.mailKey}),
+    headers:{"Content-Type":"text/plain;charset=utf-8"}, redirect:"follow", cache:"no-store"});
+  let j; try{ j = await r.json(); }catch(e){ throw new Error("old-script"); }
+  if(!j.ok) throw new Error(j.error==="unknown action" ? "old-script" : j.error || "error");
+  return j;
+}
+function scriptErrText(m){
+  return m==="no-sync" ? "Set up Google sync first (paste your Web app URL and press Save & sync)."
+    : m==="no-key" || m==="bad-key" || m==="old-script" ? "Your Google script needs the new version: open Google sync's steps, press Copy script, paste it over your script, deploy a new version, and Allow what Google asks."
+    : /Failed to fetch|NetworkError/i.test(m) ? "Couldn't reach your Google script (offline or blocked Wi-Fi). Try again in a bit."
+    : m;
+}
+// ===== Default / Advanced mode (the switch at the top of Settings; Locked follows it) =====
+// boot.js has what Default hides and why it's safe: it's only what shows. Everything set up in Advanced keeps working.
+const simpleMode = ()=> LockInMode.isSimple();
+function applyMode(){
+  LockInMode.set(state.uiMode);
+  applyLayout(); if(typeof SettingsUI!=="undefined") SettingsUI.mode();
+}
+async function setMode(m){
+  if(m===state.uiMode) return;
+  state.uiMode = m; await save("uiMode"); applyMode(); renderAll();
+}
+document.addEventListener("click", e=>{
+  const b = e.target.closest && e.target.closest("[data-uimode]"); if(!b) return;
+  setMode(b.dataset.uimode);
+});
+// the first time this version opens: Default. If you already use Lock In, say where everything went.
+async function firstMode(){
+  if(state.uiMode) return;
+  state.uiMode = "default"; await save("uiMode");
+  if(hasUserData()) toast("Lock In is in Default mode now", "Just the basics show. Everything else is still there and still running.", ()=>setMode("advanced"), "Show everything", 20000);
+}
+
 // ===== Layout (Settings → Layout): move sections around, switch off the ones you don't use =====
 const SEC_NAMES = {now:"Right now", week:"This week", tasks:"Tasks", skills:"Skills", focus:"Focus", sched:"Schedule", notes:"Notes", orbit:"Space scene", cal:"Coming up", mail:"Inbox"};
 const ZONE_NAMES = {top:"Top · full width", c1:"Left", c2:"Middle", c3:"Right"};
@@ -4384,13 +6162,14 @@ document.addEventListener("dragend", async ()=>{
   state.subs = order.map(id=>subs().find(s=>s.id===id)).filter(Boolean); await saveSubs(); renderSubs();
 });
 
-function renderAll(){ try{ renderMail(); }catch(e){} try{ if(typeof renderFileNotes==="function") renderFileNotes(); }catch(e){} renderNow(); renderSchedule(); renderTasks(); renderReminders(); renderSubs(); renderSkills(); renderUpcoming(); renderNotes(); renderWeek(); renderFocus(); }
+function renderAll(){ bigCache = null; inPass(()=>{ try{ if(autoPlaceToday()){ passMemo.clear(); save("tasks"); } }catch(e){} renderAllRaw(); }); }
+function renderAllRaw(){ try{ renderMail(); }catch(e){} try{ if(typeof renderFileNotes==="function") renderFileNotes(); }catch(e){} renderNow(); renderSchedule(); renderTasks(); try{ renderRecap(); }catch(e){} renderReminders(); renderSubs(); renderSkills(); renderUpcoming(); renderNotes(); renderWeek(); renderFocus(); if(typeof CollegeDays!=="undefined") CollegeDays.note(); }
 (async function(){
   await load();
   showHints = !state.hintsSeen;
   migrateOldInstall();
   if(!state.setupDone && !Array.isArray(state.classes)) state.classes = [];     // brand-new: no preset classes, the tour adds yours
-  applyClasses(); applyBg(); applyTheme(); applyLayout();
+  applyClasses(); applyBg(); applyTheme(); applyMode();
   applyAccent(); applyHoleTheme();                                       // black hole colors from your saved choice
   focusSearch();
   sessionFromStorage(await store.get("session"));
@@ -4401,25 +6180,32 @@ function renderAll(){ try{ renderMail(); }catch(e){} try{ if(typeof renderFileNo
   let lateDone = false;
   const late = ()=>{
     if(lateDone) return; lateDone = true;
+    try{ if(balanceLearn()) renderAll(); }catch(e){}                    // learn from how the last week went (once a day)
     try{ topUpProjSessions(); }catch(e){}
+    missSync().then(c=>{ if(c) renderAll(); }).catch(()=>{});             // mistakes you redid in Locked while no Lock In tab was open
+    try{ if(autoReviewTasks()){ save("tasks"); renderAll(); } }catch(e){}   // spaced reviews that are due today go onto today's tasks
+    try{ if(fixPrepTimes()){ save("tasks"); renderAll(); } }catch(e){}   // study sessions set before you get home move to when you're home
     try{ if(typeof StudyFiles!=="undefined") StudyFiles.init(); else setTimeout(()=>{ try{ StudyFiles.init(); }catch(e){} }, 1500); }catch(e){}
     try{ if(state.mailOn && (!state.mail || Date.now() - state.mail.at > 15*6e4)) fetchMail(); }catch(e){}   // email: at most every 15 minutes
     const f = document.createElement("link"); f.rel = "stylesheet";
     f.href = "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&display=swap";
     document.head.appendChild(f);
     loadExtras(); checkForUpdate(); syncAll(); processCaptures(); processLocked();
+    firstMode().catch(()=>{});
+    try{ initPlus(); }catch(e){}
     restoreSchedFromSync().then(()=>{ backupSchedToSync(); autoBackup(); });
   };
   (window.requestIdleCallback || ((fn)=>setTimeout(fn, 800)))(late, {timeout:1500});
   window.addEventListener("scroll", late, {once:true, passive:true});
   // Tabs in the background do nothing: no clock ticks, no syncing. The tab you're looking at does the work,
   // and only one tab syncs at a time (the others just get the new data through storage).
-  setInterval(()=>{ if(!document.hidden){ renderNow(); tickTimer(); } }, 1000);
-  setInterval(()=>{ if(!document.hidden){ renderSchedule(); if(!calUserMoved) renderUpcoming(); } }, 60e3);
+  setInterval(()=>{ if(!document.hidden){ inPass(renderNow); tickTimer(); } }, 1000);
+  setInterval(()=>{ if(document.hidden) return; let moved = 0; try{ moved = autoPlaceToday(); }catch(e){}
+    if(moved){ save("tasks"); renderAll(); } else inPass(()=>{ renderSchedule(); if(!calUserMoved) renderUpcoming(); }); }, 60e3);
   setInterval(()=>{ if(!document.hidden) syncAll(); }, 3*60e3);
   document.addEventListener("visibilitychange", async ()=>{
     if(document.hidden) return;
-    if(staleTab){ staleTab = false; await load(); applyClasses(); applyAccent(); applyTheme(); applyBg(); }
+    if(staleTab){ staleTab = false; await load(); await missSync(); applyClasses(); applyAccent(); applyTheme(); applyBg(); applyMode(); }
     renderAll(); syncAll();
   });
 })();
@@ -4436,4 +6222,5 @@ document.addEventListener("fullscreenchange", ()=>{
   $("orbitCard").classList.toggle("is-full", on);
   $("orbitFull").title = on ? "Exit full screen (Esc)" : "Full screen (Esc to exit)";
   $("orbitCanvas").title = on ? "" : "Click me";                   // no "Click me" tooltip in full screen
+  if(on) renderOrbitBar();
 });
